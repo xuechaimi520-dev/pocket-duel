@@ -91,6 +91,16 @@ func _draw() -> void:
 	var me: Fighter = world.fighters[me_idx]
 	var op: Fighter = world.fighters[1 - me_idx]
 	var w := size.x
+	if world.arcade and world.phase not in [FightWorld.Phase.MENU, FightWorld.Phase.SELECT_CHAR, FightWorld.Phase.SELECT_MAP]:
+		_arcade_hud()
+		return
+	if world.arcade and world.phase == FightWorld.Phase.MENU:
+		draw_rect(Rect2(0,0,w,360),Color("080c1b"))
+		draw_set_transform(Vector2(40,5))
+		_draw_menu(560)
+		if world.combo_sheet_open:
+			_draw_combo_sheet(560)
+		return
 
 	if world.phase == FightWorld.Phase.SELECT_CHAR:
 		_draw_char_select(w)
@@ -115,14 +125,14 @@ func _draw() -> void:
 	_text(Vector2(10, 58), _name(me_idx), 12, HORIZONTAL_ALIGNMENT_LEFT, 200, Color.WHITE)
 	_text(Vector2(w - 260, 58), _name(1 - me_idx), 12, HORIZONTAL_ALIGNMENT_RIGHT, 250, Color.WHITE)
 	# 回合灯
-	for i in 2:
+	for i in (0 if world.survival or world.practice else 2):
 		var on_me := i < int(world.wins[me_idx])
 		var on_op := i < int(world.wins[1 - me_idx])
 		draw_circle(Vector2(232 - i * 14, 53), 5.0, Color("ffd24a") if on_me else Color(1, 1, 1, 0.25))
 		draw_circle(Vector2(w - 232 + i * 14, 53), 5.0, Color("ffd24a") if on_op else Color(1, 1, 1, 0.25))
 	# 计时
 	if world.phase != FightWorld.Phase.MENU:
-		var t := str(int(ceil(world.timer)))
+		var t := "∞" if world.practice else str(int(ceil(world.timer)))
 		var tc := Color.WHITE if world.timer > 10.0 else Color("ff5a4a")
 		draw_rect(Rect2(w * 0.5 - 26, 6, 52, 30), COL_BG)
 		_text(Vector2(w * 0.5 - 26, 29), t, 22, HORIZONTAL_ALIGNMENT_CENTER, 52, tc)
@@ -133,6 +143,10 @@ func _draw() -> void:
 	_draw_combo(Vector2(12, 100), me, HORIZONTAL_ALIGNMENT_LEFT)
 	_draw_combo(Vector2(w - 212, 100), op, HORIZONTAL_ALIGNMENT_RIGHT)
 
+	if world.survival:
+		_text_shadow(Vector2(0,78),"擂台  %d 连胜   /   纪录 %d" % [world.streak,Campaign.survival_best],12,HORIZONTAL_ALIGNMENT_CENTER,w,COL_ENERGY)
+		if world.phase == FightWorld.Phase.MATCH_END:
+			_text_shadow(Vector2(0,240),"最高连击 %d    完美防御 %d" % [world.best_chain[0],world.perfects[0]],14,HORIZONTAL_ALIGNMENT_CENTER,w,Color.WHITE)
 	# 中央消息
 	if world.message != "":
 		_text_shadow(Vector2(0, 168), world.message, 38, HORIZONTAL_ALIGNMENT_CENTER, w, Color("fff2c8"))
@@ -166,7 +180,7 @@ func _draw_combo_sheet(w: float) -> void:
 	y = _sheet_row(lx, y, 62.0, "1P", "A/D 移动 · W 跳 · S 蹲")
 	y = _sheet_row(lx, y, 62.0, "", "J 轻拳 · K 重踢 · L 必杀 · I 防御")
 	y = _sheet_row(lx, y, 62.0, "2P", "←/→ 移动 · ↑ 跳 · ↓ 蹲")
-	y = _sheet_row(lx, y, 62.0, "", "小键盘 1/2/3/5 = A/B/C/D")
+	y = _sheet_row(lx, y, 62.0, "", "数字 1/2/3/5 = A/B/C/D")
 	y += 7.0
 	_sheet_head(lx, y, "地面招式")
 	y += 19.0
@@ -250,17 +264,19 @@ func _draw_menu(w: float) -> void:
 		var lh := lw * float(logo.get_height()) / float(logo.get_width())
 		draw_texture_rect(logo, Rect2((w - lw) * 0.5, 4, lw, lh), false)
 	var y := 150.0
-	_menu_line(Vector2(0, y), "A 键    双人对战", 19, Color("ffd24a"))
-	_menu_line(Vector2(0, y + 26), "B 键    人机对战", 19, Color("8fd0ff"))
-	_menu_line(Vector2(0, y + 52), "C 键    连招表", 19, Color("8fd0ff"))
-	var flip_txt := "开" if world.p2_flipped else "关"
-	_menu_line(Vector2(0, y + 78), "D 键    2P 画面旋转：" + flip_txt, 13, Color(1, 1, 1, 0.85))
-	var dim := Color(1, 1, 1, 0.62)
-	_menu_line(Vector2(0, y + 102), "A 轻拳   B 重踢   C 必杀(能量满)   D 防御   ↓+D 下蹲防御", 11, dim)
-	_menu_line(Vector2(0, y + 122), "三局两胜 · 地图由双方各选一张 · 招式与克制详见「连招表」", 11, dim)
+	for i in 4:
+		var line: String = ["J    /    双人对战", "K    /    人机对战", "C    /    查看招式表", "F    /    切换双屏方向"][i] if world.arcade else ["A    双人对战", "B    人机对战", "C    查看招式表", "D    翻转 2P 画面"][i]
+		_menu_line(Vector2(0,y+26*i+4), line, 16, Color("ffdc67") if i == 0 else Color("a2dcfa"))
+	_menu_line(Vector2(0,269),"1P    WASD  移动    J  轻拳    K  重踢    L  必杀    I  防御",12,Color.WHITE)
+	_menu_line(Vector2(0,291),"2P    方向键移动     数字  1 / 2 / 3 / 5    或小键盘",12,Color.WHITE)
+	_menu_line(Vector2(0,325),"T  训练     TAB  视角     ESC  首页" if world.arcade else "点击中央暂停键可返回首页",12,Color("81f0d0"))
 
 
 func _draw_combo(pos: Vector2, f: Fighter, align: int) -> void:
+	if f.parry_flash > 0.0:
+		_text_shadow(pos, "完美防御", 19, align, 200, Color("ffdb67"))
+		_text(pos+Vector2(0,17), "PERFECT   +15", 11, align, 200, Color("fff5b8"))
+		return
 	if f.combo >= 2 and f.combo_timer > 0.0:
 		_text_shadow(pos, "%d 连击" % f.combo, 24, align, 200, Color("ffd24a"))
 		_text(Vector2(pos.x, pos.y + 18), "%d 伤害" % int(round(f.combo_dmg)), 12, align, 200, Color(1, 1, 1, 0.85))
@@ -275,23 +291,28 @@ func _menu_line(pos: Vector2, txt: String, fsize: int, col: Color) -> void:
 
 
 # ------------------------------------------------------------ 选角色
+static func card_rect(width:float,idx:int,character:bool) -> Rect2:
+	var pitch := 166 if character else 178
+	var card_width := 150 if character else 168
+	var start := (width - float(pitch*2 + card_width))/2
+	return Rect2(start+idx*pitch,54 if character else 72,card_width,142 if character else 150)
+
+
 func _draw_char_select(w: float) -> void:
 	draw_rect(Rect2(0, 0, size.x, size.y), Color(0.04, 0.05, 0.08, 0.9))
 	_text_shadow(Vector2(0, 30), "选择角色", 22, HORIZONTAL_ALIGNMENT_CENTER, w, Color("fff2c8"))
-	_text(Vector2(0, 46), "你是 %dP  ·  角色通关单人闯关后解锁" % (me_idx + 1), 12, HORIZONTAL_ALIGNMENT_CENTER, w, _col(me_idx))
+	_text(Vector2(0, 46), ("训练场   /   全角色试用" if world.practice else ("生存擂台    /    挑选你的守擂者" if world.survival else "通关天台解锁苍雷   ·   通关地下拳馆解锁赤焰")), 12, HORIZONTAL_ALIGNMENT_CENTER, w, _col(me_idx))
 
 	var ids: Array = Roster.ORDER
 	var n := ids.size()
 	var cw := 150.0
 	var gap := 16.0
 	var x0 := (w - (cw * n + gap * (n - 1))) * 0.5
-	var y0 := 54.0
-	var ch := 142.0
-	var unlocked: Array = UnlockData.unlocked_fighters()
+	var unlocked: Array = world.roster_pool()
 	for i in n:
 		var cid := String(ids[i])
 		var cfg: Dictionary = Roster.CHARS[cid]
-		var r := Rect2(x0 + i * (cw + gap), y0, cw, ch)
+		var r := card_rect(w,i,true)
 		var is_unlocked: bool = unlocked.has(cid)
 		var mine: bool = world.sel_char[me_idx] == cid
 		var theirs: bool = world.sel_char[1 - me_idx] == cid
@@ -312,7 +333,10 @@ func _draw_char_select(w: float) -> void:
 		if is_unlocked:
 			_text(Vector2(r.position.x, r.position.y + 134.0), _tag(mine, theirs), 11,
 				HORIZONTAL_ALIGNMENT_CENTER, cw, _col(me_idx) if mine else (_col(1 - me_idx) if theirs else Color(1, 1, 1, 0.55)))
-			if mine:
+			if mine and theirs:
+				draw_rect(r.grow(4.0), _col(0), false, 2.0)
+				draw_rect(r.grow(1.0), _col(1), false, 2.0)
+			elif mine:
 				draw_rect(r.grow(3.0), _col(me_idx), false, 3.0)
 			elif theirs:
 				draw_rect(r.grow(2.0), _col(1 - me_idx), false, 1.5)
@@ -322,34 +346,25 @@ func _draw_char_select(w: float) -> void:
 			_text(Vector2(r.position.x, r.position.y + 134.0), UnlockData.unlock_hint(cid), 10,
 				HORIZONTAL_ALIGNMENT_CENTER, cw, Color(1, 0.74, 0.36, 0.95))
 
-	# 关卡 Boss 角色池（占位）
-	var bl := "关卡 Boss 角色池（占位，暂不可选）"
-	_text(Vector2(x0, 212.0), bl, 11, HORIZONTAL_ALIGNMENT_LEFT, w, Color(1, 1, 1, 0.55))
-	var bosses: Array = UnlockData.bosses()
-	var by := 218.0
-	var bh := 42.0
-	for i in bosses.size():
-		var e: Dictionary = bosses[i]
-		var cid2 := String(e["id"])
-		var r2 := Rect2(x0 + i * (cw + gap), by, cw, bh)
-		var ecol: Color = e.get("accent", Color(0.6, 0.8, 0.9))
-		var got: bool = UnlockData.is_unlocked(cid2)
-		draw_rect(r2, Color(0.07, 0.08, 0.13, 0.94))
-		draw_rect(r2, Color(ecol.r, ecol.g, ecol.b, 0.75 if got else 0.35), false, 1.5)
-		_text(Vector2(r2.position.x, r2.position.y + 17.0), "%s · BOSS" % String(e.get("name", "")), 13,
-			HORIZONTAL_ALIGNMENT_CENTER, cw, ecol if got else Color(ecol.r, ecol.g, ecol.b, 0.6))
-		var sub := "已加入 · 待补齐" if got else "%s后加入" % UnlockData.unlock_hint(cid2).trim_prefix("通关「").replace("」解锁", "")
-		_text(Vector2(r2.position.x, r2.position.y + 34.0), sub, 10, HORIZONTAL_ALIGNMENT_CENTER, cw,
-			Color(1, 1, 1, 0.65) if got else Color(1, 1, 1, 0.42))
+	var perk := ["坚守", "疾行", "燃拳"]
+	var desc := ["格挡减伤，降低后退距离", "移速 +14%，冲刺冷却更短", "连击后强化下一次重踢"]
+	for i in n:
+		var x := x0 + i * (cw + gap)
+		var col: Color = Roster.CHARS[ids[i]]["accent"]
+		draw_rect(Rect2(x,208,cw,48),Color("172137"))
+		_text(Vector2(x,227),perk[i],13,HORIZONTAL_ALIGNMENT_CENTER,cw,col)
+		_text(Vector2(x,246),desc[i],10,HORIZONTAL_ALIGNMENT_CENTER,cw,Color("d6dff7"))
 
-	_text(Vector2(0, 280.0), "左右 选择     A 确认     B 撤销", 13, HORIZONTAL_ALIGNMENT_CENTER, w, Color(1, 1, 1, 0.8))
+	_text(Vector2(0, 280.0), ("点击卡片或左右选择    轻拳确认    重踢撤销" if world.arcade else "左右选择     A 确认     B 撤销"), 13, HORIZONTAL_ALIGNMENT_CENTER, w, Color(1, 1, 1, 0.8))
 	_text(Vector2(0, 300.0), _lock_line(), 12, HORIZONTAL_ALIGNMENT_CENTER, w, Color("ffd24a"))
-	_text(Vector2(0, 318.0), "键盘：1P A/D 移动 J 确认 K 撤销    2P ←/→ 移动 小键盘1 确认 小键盘2 撤销",
+	_text(Vector2(0, 318.0), "1P   A / D 选择   J 确认   K 撤销      2P   ← / → 选择   数字 1 确认   2 撤销",
 		10, HORIZONTAL_ALIGNMENT_CENTER, w, Color(1, 1, 1, 0.5))
 
 
 func _tag(mine: bool, theirs: bool) -> String:
 	var s := ""
+	if not mine and not theirs:
+		return ""
 	if mine:
 		s += "%dP" % (me_idx + 1)
 		if world.locked[me_idx]:
@@ -365,7 +380,7 @@ func _tag(mine: bool, theirs: bool) -> String:
 
 func _lock_line() -> String:
 	if world.mode == 1:
-		return "电脑自动选择中…" if not world.locked[1] else "双方已确认"
+		return ("电脑准备中…" if not world.locked[1] else "电脑已就绪，等待 1P 确认")
 	var a := "已确认" if world.locked[0] else "选择中"
 	var b := "已确认" if world.locked[1] else "选择中"
 	return "1P %s    2P %s" % [a, b]
@@ -375,17 +390,15 @@ func _lock_line() -> String:
 func _draw_map_select(w: float) -> void:
 	draw_rect(Rect2(0, 0, size.x, size.y), Color(0.04, 0.05, 0.08, 0.9))
 	_text_shadow(Vector2(0, 34), "选择地图", 24, HORIZONTAL_ALIGNMENT_CENTER, w, Color("fff2c8"))
-	_text(Vector2(0, 54), "你是 %dP" % (me_idx + 1), 13, HORIZONTAL_ALIGNMENT_CENTER, w, _col(me_idx))
+	_text(Vector2(0, 54), ("训练场" if world.practice else "双方各选一张地图"), 13, HORIZONTAL_ALIGNMENT_CENTER, w, _col(me_idx))
 
 	var ids: Array = StageData.ORDER
 	var n := ids.size()
 	var cw := 168.0
-	var gap := 10.0
-	var x0 := (w - (cw * n + gap * (n - 1))) * 0.5
 	for i in n:
 		var sid := String(ids[i])
 		var st: Dictionary = StageData.STAGES[sid]
-		var r := Rect2(x0 + i * (cw + gap), 72.0, cw, 150.0)
+		var r := card_rect(w,i,false)
 		var mine: bool = world.sel_map[me_idx] == sid
 		var theirs: bool = world.sel_map[1 - me_idx] == sid
 		var accent: Color = st["accent"]
@@ -403,24 +416,31 @@ func _draw_map_select(w: float) -> void:
 			11, HORIZONTAL_ALIGNMENT_CENTER, cw, Color(1, 1, 1, 0.65))
 		_text(Vector2(r.position.x, r.position.y + 144.0), _tag(mine, theirs),
 			12, HORIZONTAL_ALIGNMENT_CENTER, cw, _col(me_idx) if mine else _col(1 - me_idx))
-		if mine:
+		if mine and theirs:
+			draw_rect(r.grow(4.0), _col(0), false, 2.0)
+			draw_rect(r.grow(1.0), _col(1), false, 2.0)
+		elif mine:
 			draw_rect(r.grow(3.0), _col(me_idx), false, 3.0)
 		elif theirs:
 			draw_rect(r.grow(2.0), _col(1 - me_idx), false, 1.5)
-	_text(Vector2(0, 252.0), "左右 选择     A 确认     B 撤销", 14, HORIZONTAL_ALIGNMENT_CENTER, w, Color(1, 1, 1, 0.8))
+	_text(Vector2(0, 252.0), ("点击卡片或左右选择    轻拳确认    重踢撤销" if world.arcade else "左右选择     A 确认     B 撤销"), 14, HORIZONTAL_ALIGNMENT_CENTER, w, Color(1, 1, 1, 0.8))
 	# 回合地图顺序预览
 	var a := String(world.sel_map[0])
 	var b := String(world.sel_map[1])
 	var na := String(StageData.STAGES[a]["name"])
 	var nb := String(StageData.STAGES[b]["name"])
 	var line := ""
-	if a == b:
+	if world.survival:
+		line = "起始擂台  /  " + na + "     每胜一场轮换场地"
+	elif world.practice:
+		line = "练习场地  /  " + na
+	elif a == b:
 		line = "双方同图：三局都在「%s」" % na
 	else:
 		line = "第1局 %s（1P）  第2局 %s（2P）  第3局 随机" % [na, nb]
 	_text(Vector2(0, 278.0), line, 14, HORIZONTAL_ALIGNMENT_CENTER, w, Color("ffd24a"))
 	_text(Vector2(0, 302.0), _lock_line(), 13, HORIZONTAL_ALIGNMENT_CENTER, w, Color(1, 1, 1, 0.8))
-	_text(Vector2(0, 326.0), "键盘：1P A/D 移动 J 确认 K 撤销    2P ←/→ 移动 小键盘1 确认 小键盘2 撤销",
+	_text(Vector2(0, 326.0), "1P   A / D 选择   J 确认   K 撤销      2P   ← / → 选择   数字 1 确认   2 撤销",
 		11, HORIZONTAL_ALIGNMENT_CENTER, w, Color(1, 1, 1, 0.5))
 
 
@@ -442,3 +462,95 @@ func _text(pos: Vector2, txt: String, fsize: int, align: int, width: float, col:
 func _text_shadow(pos: Vector2, txt: String, fsize: int, align: int, width: float, col: Color) -> void:
 	draw_string(font, pos + Vector2(2, 2), txt, align, width, fsize, Color(0, 0, 0, 0.85))
 	draw_string(font, pos, txt, align, width, fsize, col)
+
+func _plate(x:float,y:float,w:float,h:float,c:Color,slant:=7.0) -> void:
+	draw_colored_polygon(PackedVector2Array([Vector2(x+slant,y),Vector2(x+w,y),Vector2(x+w-slant,y+h),Vector2(x,y+h)]),c)
+
+
+func _arcade_hud() -> void:
+	var gold := Color("ffda61")
+	var dark := Color("080e21ed")
+	var players := world.fighters
+	if players[0].char_id == players[1].char_id and world.phase in [FightWorld.Phase.FIGHT,FightWorld.Phase.INTRO]:
+		for i in 2:
+			var f: Fighter = players[i]
+			var feet := f.get_global_transform_with_canvas().origin * 0.5
+			var y := clampf(feet.y + 9,83,329)
+			var px := clampf(feet.x,20,620)
+			var col := Color("ff6678") if i == 0 else Color("61daff")
+			_plate(px-15,y,30,14,dark,3)
+			_text(Vector2(px-16,y+11),"%dP"%(i+1),10,HORIZONTAL_ALIGNMENT_CENTER,32,col)
+	var time_left := str(ceili(world.timer)) if not world.practice else "∞"
+	for i in 2:
+		var f: Fighter = players[i]
+		var left := i == 0
+		var align := HORIZONTAL_ALIGNMENT_LEFT if left else HORIZONTAL_ALIGNMENT_RIGHT
+		var x := 16.0 if left else 368.0
+		var tint := Color("ff5970") if left else Color("42caff")
+		_plate(x-5,10,266,39,dark)
+		_plate(x,14,256,13,Color("492d42"))
+		var life := 256.0 * clampf(f.hp/100.0,0,1)
+		if life > 0:
+			var start := x if left else x+256-life
+			_plate(start,14,life,13,tint,minf(7,life*0.45))
+			_plate(start+1,14,life-1,3,Color(1,1,1,0.40),minf(2,life*.3))
+		for j in range(1,10):
+			draw_line(Vector2(x+25.6*j,14),Vector2(x+25.6*j-5,27),Color("220f3255"),1)
+		_text(Vector2(x+6,42),("%dP   " % (i+1))+_name(i),11,align,244,Color.WHITE)
+		for j in (0 if world.survival or world.practice else 2):
+			var pt := Vector2(x+(240-j*14 if left else 16+j*14),37)
+			draw_circle(pt,4.0,gold if j<world.wins[i] else Color("4d5572"))
+		var ex := x if left else x+127
+		_plate(ex,53,129,7,dark,4)
+		var energy_width := f.energy*1.25
+		if energy_width>0:
+			_plate(ex+2+(0 if left else 125-energy_width),54,energy_width,5,gold if f.energy>=100 else Color("7dfde1"),minf(3,energy_width*.3))
+		var status := "必杀就绪" if f.energy >= 100 else ("蓄火" if f.burn_ready else "")
+		if status != "":
+			_text_shadow(Vector2(x+137 if left else x+4,61),status,10,align,112,gold)
+		_draw_combo(Vector2(x,93),f,align)
+		if f.parry_flash>0.27:
+			draw_rect(Rect2(0 if left else 635,0,5,360),Color(gold,0.9))
+	_plate(282,9,76,41,dark,6)
+	_text(Vector2(282,38),time_left,26,HORIZONTAL_ALIGNMENT_CENTER,76,gold if world.timer<=10 else Color.WHITE)
+	_text_shadow(Vector2(235,65),"ROUND  %02d" % world.round_no if not world.practice else "训练",10,HORIZONTAL_ALIGNMENT_CENTER,170,Color.WHITE)
+	if world.finisher and world.phase == FightWorld.Phase.FIGHT and world.hitstop > 0 and not Campaign.reduced_motion:
+		for i in 18:
+			var v := Vector2.from_angle(float(i)*TAU/18)
+			draw_line(Vector2(320,180)+v*165, Vector2(320,180)+v*380, Color("ffdf6e85"), 2.0)
+		_text_shadow(Vector2(0,112),"K.O.",32,HORIZONTAL_ALIGNMENT_CENTER,640,gold)
+	var hint := "1P    WASD   J K L I                TAB   视角       ESC   暂停                2P    方向键   1 2 3 5"
+	if world.survival:
+		hint = "生存擂台      %d 连胜       /       最高纪录   %d        平局守擂失败" % [world.streak,Campaign.survival_best]
+	elif world.practice:
+		hint = "练习    /    无限能量       G   对手：" + ("站立防御" if world.practice_guard else "静止") + "       R   重置       ESC   暂停"
+	draw_rect(Rect2(0,338,640,22),Color("070a1fdc"))
+	_text(Vector2(0,353),hint,10,HORIZONTAL_ALIGNMENT_CENTER,640,Color("d2e0ff"))
+	if world.message == "":
+		return
+	var finish := world.phase == FightWorld.Phase.ROUND_END
+	var result := world.phase == FightWorld.Phase.MATCH_END
+	var y := 157.0
+	if result:
+		draw_rect(Rect2(0,74,640,249),Color("05091bf0"))
+		y = 146
+	elif finish:
+		y = 165
+		var span := minf(world.phase_time * 6.0,1.0)
+		var width := 520.0*span
+		if width>40:
+			_plate((640-width)*0.5,111,width,77,Color("0c0d21d9"),25.0)
+			_plate((640-width)*0.5,111,width,3,gold,2.0)
+		if world.finisher:
+			_text_shadow(Vector2(0,103),"FINISH   /   决胜一击",14,HORIZONTAL_ALIGNMENT_CENTER,640,gold)
+	var title := world.message
+	if result and not world.survival:
+		title = ("1P" if world.wins[0]>world.wins[1] else ("CPU" if world.mode==1 else "2P")) + "   胜利"
+	_text_shadow(Vector2(0,y),title,42 if finish else 34,HORIZONTAL_ALIGNMENT_CENTER,640,gold)
+	if result:
+		_text(Vector2(0,187),("最高连胜    %d" % Campaign.survival_best if world.survival else "回合     %d     :     %d" % world.wins),20,HORIZONTAL_ALIGNMENT_CENTER,640,Color.WHITE)
+		for i in 2:
+			_text(Vector2(i*300+20,230),"%s     连击纪录  %d     完美防御  %d" % [("电脑" if i == 1 and world.mode == 1 else str(i+1)+"P"),world.best_chain[i],world.perfects[i]],12,HORIZONTAL_ALIGNMENT_CENTER,300,Color("baddff"))
+		_text(Vector2(0,285),("J   再挑战         K   返回首页" if world.survival else "J   再来一局         K   返回大厅"),14,HORIZONTAL_ALIGNMENT_CENTER,640,gold)
+	else:
+		_text_shadow(Vector2(0,y+22),world.sub_message,14,HORIZONTAL_ALIGNMENT_CENTER,640,Color.WHITE)

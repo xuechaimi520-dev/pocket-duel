@@ -35,6 +35,8 @@ const JUGGLE_INVULN := 0.22
 ##   multi + gap: 多段命中；advance: 出手时向前突进；rise: 出手时升空
 ##   proj + cost + pdmg: 飞行道具
 const MOVES := {
+	"throw": {"anim":"heavy", "name":"背投", "dur":0.62, "a0":0.14, "dmg":13.0, "kb":360.0,
+		"reach":Rect2(6,-82,49,68), "height":"throw", "launch":true, "heavy":true, "stop":0.115},
 	"light1": {"anim": "light1", "name": "轻拳", "dur": 0.24, "a0": 0.06, "dmg": 5.0, "kb": 150.0,
 		"stop": 0.05, "reach": Rect2(12, -100, 64, 28), "height": "mid", "next": "light2", "chain": 0.12,
 		"alt": "heavy"},
@@ -117,6 +119,63 @@ var _dir_hist: Array = []
 var _atk_anim := ""
 ## 搓招参考朝向：按下 ↓ 的那一刻角色面向哪边，指令里的"前 / 后"就按哪边解释（0 = 没有搓招窗口）
 var _ref_facing := 0
+var parry_time := 0.0
+var parry_lock := 0.0
+var parry_flash := 0.0
+var dash_time := 0.0
+var dash_lock := 0.0
+var tap_dir := 0
+var tap_left := 0.0
+var dash_dir := 0
+var burn_ready := false
+
+func move_speed() -> float:
+	return MOVE_SPEED * (1.14 if char_id == "p2" else 1.0)
+
+# 先采集双方防御，再判定本帧命中。已在硬直或出招时不能抢防。
+func prepare_guard(delta: float) -> void:
+	parry_time = maxf(0.0, parry_time - delta)
+	parry_lock = maxf(0.0, parry_lock - delta)
+	parry_flash = maxf(0.0, parry_flash - delta)
+	if state not in [S.IDLE, S.RUN, S.CROUCH, S.BLOCK] or not on_floor or not world.fight_active:
+		parry_time = 0.0
+		return
+	if not (input.d or input.d_pressed) or input.a_pressed or input.b_pressed or input.c_pressed:
+		parry_time = 0.0
+		if state == S.BLOCK:
+			_set_state(S.IDLE)
+		return
+	dash_time = 0.0
+	_update_facing(input, true)
+	crouching = input.down
+	if state != S.BLOCK:
+		_set_state(S.BLOCK)
+	if input.d_pressed and parry_lock <= 0.0 and not world.tutorial_mode:
+		parry_time = 0.12
+		parry_lock = 0.56
+
+
+func _check_dash(delta: float) -> void:
+	dash_time = maxf(0.0, dash_time - delta)
+	dash_lock = maxf(0.0, dash_lock - delta)
+	tap_left = maxf(0.0, tap_left - delta)
+	if world.tutorial_mode or not world.fight_active or not on_floor or state not in [S.IDLE, S.RUN] or input.down or input.d or input.up:
+		dash_time = 0.0
+		tap_left = 0.0
+		return
+	var direction := int(input.right_pressed) - int(input.left_pressed)
+	if direction == 0:
+		return
+	if tap_left > 0.0 and tap_dir == direction and dash_lock <= 0.0:
+		dash_dir = direction
+		dash_time = 0.135
+		dash_lock = 0.52 if char_id == "p2" else 0.75
+		tap_left = 0.0
+		world.spawn_dust(position)
+	else:
+		tap_left = 0.22
+		tap_dir = direction
+
 
 
 func _ready() -> void:
@@ -166,6 +225,13 @@ func _build_frames(sheet: Texture2D, map: Dictionary) -> SpriteFrames:
 
 
 func reset(pos: Vector2, face: int) -> void:
+	parry_time = 0.0
+	parry_flash = 0.0
+	parry_lock = 0.0
+	dash_time = 0.0
+	dash_lock = 0.0
+	tap_left = 0.0
+	burn_ready = false
 	position = pos
 	facing = face
 	hp = MAX_HP
@@ -192,7 +258,7 @@ func reset(pos: Vector2, face: int) -> void:
 
 
 func invulnerable() -> bool:
-	if state == S.KO or state == S.WIN:
+	if hp <= 0.0 or state == S.KO or state == S.WIN:
 		return true
 	if state == S.LAUNCH and state_time < JUGGLE_INVULN:
 		return true
@@ -230,6 +296,7 @@ func step(delta: float) -> void:
 	state_time += delta
 	drop_time = maxf(0.0, drop_time - delta)
 	_record_dir()
+	_check_dash(delta)
 	var act := world.fight_active
 	var inp := input
 
@@ -243,9 +310,9 @@ func step(delta: float) -> void:
 
 	match state:
 		S.IDLE, S.RUN, S.CROUCH, S.BLOCK:
-			_ground_logic(inp, act)
+			_ground_logic(inp, act, delta)
 		S.JUMP:
-			_air_logic(inp, act)
+			_air_logic(inp, act, delta)
 		S.ATTACK:
 			_attack_logic(inp, act, delta)
 		S.HIT:
@@ -365,7 +432,7 @@ func _stick_facing(inp: PlayerInput, act: bool) -> void:
 
 ## 出招 / 移动前先定朝向：摇杆决定朝向；按住防御时自动面向对手（背对对手时防御无效）
 func _update_facing(inp: PlayerInput, act: bool) -> void:
-	if act and inp.d and on_floor and opponent != null:
+	if act and (inp.d or inp.d_pressed) and on_floor and opponent != null:
 		facing = 1 if opponent.position.x >= position.x else -1
 	else:
 		_stick_facing(inp, act)
@@ -397,6 +464,8 @@ func _pick_attack() -> String:
 		if inp.b_pressed:
 			return "airheavy"
 		return ""
+	if not world.tutorial_mode and ((inp.a_pressed and (inp.b or inp.b_pressed)) or (inp.b_pressed and inp.a)):
+		return "throw"
 	if inp.c_pressed and energy >= MAX_ENERGY and not projectile_alive:
 		return "special"
 	if inp.a_pressed:
@@ -475,47 +544,53 @@ func _move(delta: float) -> void:
 		on_floor = false
 
 
-func _ground_logic(inp: PlayerInput, act: bool) -> void:
+func _ground_logic(inp: PlayerInput, act: bool, delta: float) -> void:
 	_update_facing(inp, act)
 	crouching = act and inp.down
 	var mx := inp.move_x if act else 0.0
-	if act and inp.d:
-		vel.x = move_toward(vel.x, 0.0, 2400.0 * 0.016)
+	if act and (inp.d or inp.d_pressed):
+		vel.x = move_toward(vel.x, 0.0, 2400.0 * delta)
 		if state != S.BLOCK:
 			_set_state(S.BLOCK)
+		return
+	if act and inp.down and inp.up_pressed and on_oneway:
+		drop_time = 0.28
+		on_floor = false
+		on_oneway = false
+		crouching = false
+		vel.y = 60.0
+		_set_state(S.JUMP)
+		return
+	if dash_time > 0.0:
+		vel.x = dash_dir * 860.0
+		if state != S.RUN:
+			_set_state(S.RUN)
 		return
 	if crouching:
 		vel.x = move_toward(vel.x, 0.0, 60.0)
 		if state != S.CROUCH:
 			_set_state(S.CROUCH)
 		return
-	if act and inp.up and on_floor:
-		# 站在单向平台上按 下+跳：穿透下去
-		if inp.down and on_oneway:
-			drop_time = 0.28
-			on_floor = false
-			on_oneway = false
-			vel.y = 60.0
-			return
+	if act and (inp.up or inp.up_pressed) and on_floor:
 		vel.y = -JUMP_V
 		on_floor = false
-		vel.x = mx * MOVE_SPEED
+		vel.x = mx * move_speed()
 		_set_state(S.JUMP)
 		Sfx.play("jump", -10.0)
 		return
 	if absf(mx) > 0.2:
-		vel.x = move_toward(vel.x, mx * MOVE_SPEED, 3200.0 * 0.016)
+		vel.x = move_toward(vel.x, mx * move_speed(), 3200.0 * delta)
 		if state != S.RUN:
 			_set_state(S.RUN)
 	else:
-		vel.x = move_toward(vel.x, 0.0, 2600.0 * 0.016)
+		vel.x = move_toward(vel.x, 0.0, 2600.0 * delta)
 		if state != S.IDLE:
 			_set_state(S.IDLE)
 
 
-func _air_logic(inp: PlayerInput, act: bool) -> void:
+func _air_logic(inp: PlayerInput, act: bool, delta: float) -> void:
 	if act:
-		vel.x = move_toward(vel.x, inp.move_x * MOVE_SPEED, 900.0 * 0.016)
+		vel.x = move_toward(vel.x, inp.move_x * move_speed(), 900.0 * delta)
 		_update_facing(inp, act)
 
 
@@ -549,7 +624,7 @@ func _attack_logic(inp: PlayerInput, act: bool, delta: float) -> void:
 
 	# 连段 / 取消：命中后或过了取消窗口才能接下一招
 	if act:
-		var can_cancel := attack_hit or t >= float(attack.get("chain", 0.12))
+		var can_cancel: bool = attack_hit and attack.get("height") != "throw" and not attack.has("multi") and not attack.has("proj") and not attack.has("rise")
 		if can_cancel:
 			var nxt := ""
 			if inp.a_pressed:
@@ -562,7 +637,7 @@ func _attack_logic(inp: PlayerInput, act: bool, delta: float) -> void:
 					nxt = String(attack["alt"])
 			elif inp.c_pressed and energy >= MAX_ENERGY and not projectile_alive:
 				nxt = "special"
-			if nxt != "":
+			if nxt != "" and nxt != attack.get("id", ""):
 				# 取消接招时也按摇杆重新瞄准：连段中可以转身朝另一个方向踢
 				_update_facing(inp, act)
 				_start_attack(nxt)
@@ -573,6 +648,15 @@ func _attack_logic(inp: PlayerInput, act: bool, delta: float) -> void:
 
 func _start_attack(attack_name: String) -> void:
 	attack = MOVES[attack_name].duplicate()
+	attack["id"] = attack_name
+	if attack_name in ["spin", "upper", "qwave", "dashkick", "special"]:
+		_dir_hist.clear()
+		_ref_facing = 0
+	dash_time = 0.0
+	if char_id == "p3" and burn_ready and attack_name in ["heavy", "lowheavy"]:
+		attack["dmg"] = float(attack["dmg"]) + 6.0
+		attack["ignited"] = true
+		burn_ready = false
 	if world != null and world.debug_log:
 		print("[atk] %s" % attack_name)
 	if attack_name == "special":
@@ -612,12 +696,20 @@ func take_hit(atk: Dictionary, from_x: float) -> String:
 	var dmg := float(atk["dmg"]) * float(atk.get("scale", 1.0))
 
 	# 防御：站立挡中上段（被下段打穿）；下蹲挡中下段（被上段打穿）
-	if state == S.BLOCK and facing == -int(dir):
+	if state == S.BLOCK and height != "throw" and facing == -int(dir):
 		var blocked := (height != "high") if crouching else (height != "low")
 		if blocked:
+			if parry_time > 0.0:
+				parry_time = 0.0
+				parry_flash = 0.58
+				energy = minf(MAX_ENERGY, energy + 15.0)
+				Sfx.play("block", -3.0)
+				return "parry"
 			var chip := dmg * (0.4 if heavy else 0.1)
-			hp = maxf(1.0, hp - chip)
-			vel.x = dir * float(atk["kb"]) * 0.4
+			if char_id == "p1":
+				chip *= 0.5
+			hp = maxf(minf(hp, 1.0), hp - chip)
+			vel.x = dir * float(atk["kb"]) * (0.18 if char_id == "p1" else 0.4)
 			energy = minf(MAX_ENERGY, energy + 3.0)
 			Sfx.play("block", -6.0)
 			return "block"
@@ -633,6 +725,8 @@ func take_hit(atk: Dictionary, from_x: float) -> String:
 	energy = minf(MAX_ENERGY, energy + 5.0)
 	flash = 0.12
 	vel.x = dir * float(atk["kb"])
+	if height == "throw":
+		vel.x = -dir * 520.0
 	facing = -int(dir)
 	# 被打断：搓招窗口清空
 	_ref_facing = 0
@@ -651,6 +745,15 @@ func take_hit(atk: Dictionary, from_x: float) -> String:
 	else:
 		_set_state(S.HIT)
 	return "counter" if counter else "hit"
+
+
+func repel() -> void:
+	if state != S.ATTACK or hp <= 0.0:
+		return
+	hit_stun = 0.23
+	vel.x = -facing * 140.0
+	crouching = false
+	_set_state(S.HIT)
 
 
 func set_win() -> void:

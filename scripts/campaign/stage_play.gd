@@ -933,7 +933,7 @@ func _auto_plan() -> Array:
 			return [{"approach": 96.0}, {"t": 0.08, "up": true, "mx": 1.0},
 				{"t": 0.16, "mx": 1.0}, {"t": 0.08, "mx": 1.0, "a": true}, {"t": 0.9}]
 		"b_airheavy":
-			return [{"approach": 96.0}, {"t": 0.08, "up": true, "mx": 1.0},
+			return [{"approach": 140.0}, {"t": 0.08, "up": true, "mx": 1.0},
 				{"t": 0.16, "mx": 1.0}, {"t": 0.08, "mx": 1.0, "b": true}, {"t": 1.0}]
 		"b_dashkick":
 			return [{"t": 0.06, "mx": -1.0}, {"t": 0.06}, {"t": 0.10, "down": true},

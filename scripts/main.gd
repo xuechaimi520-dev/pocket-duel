@@ -11,6 +11,13 @@ var cam_b: CameraRig
 var console_a: PocketConsole
 var console_b: PocketConsole
 ## 两块小屏里的 HUD（连招表各画一份；× 是否高亮由 main 写进 close_hover）
+var _arcade: TextureRect
+var _paused := false
+var _leaving := false
+var _pause_ui: ColorRect
+var _resume: Button
+var _buttons: Array[Button] = []
+var _shortcuts: Button
 var _huds: Array[FightHud] = []
 
 # 调试用：环境变量 PD_DEBUG=ai 时自动开始人机对战并让 AI 同时操控 1P，按帧截图后退出
@@ -53,9 +60,23 @@ func _ready() -> void:
 
 	console_a = _make_console(0, vp_a, 0.0, 0.5)
 	console_b = _make_console(1, vp_b, 0.5, 1.0)
-	console_b.flipped = true
-	world.p2_flipped = true
+	_arcade = TextureRect.new()
+	_arcade.texture = vp_a.get_texture()
+	_arcade.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_arcade.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_arcade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_arcade)
+	_arcade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_build_overlay()
+	_set_view(Campaign.layout_mode)
+	var choice := Campaign.next_match
+	Campaign.next_match = ""
+	if choice != "":
+		world.practice = choice == "training"
+		world.survival = choice == "survival"
+		world.open_select(0 if choice == "duel" else 1)
 	world.flip_toggle_requested.connect(_on_flip_toggle)
+	world.home_requested.connect(_return_home)
 	world.debug_log = _dbg != ""
 	# 调试：PD_PFX=0 关掉 pixelfx 特效，全部退回旧的 fx_sheet.png（用来做前后对比）
 	if OS.get_environment("PD_PFX") == "0":
@@ -139,6 +160,8 @@ func _ready() -> void:
 
 
 func _process(_delta: float) -> void:
+	_shortcuts.visible = not _paused and _dbg == "" and not world.arcade
+	_pause_ui.visible = _paused
 	if _dbg == "" or _dbg_dir == "":
 		return
 	_dbg_frames += 1
@@ -242,6 +265,7 @@ func _make_console(idx: int, vp: SubViewport, a_left: float, a_right: float) -> 
 	var c := PocketConsole.new()
 	c.player_index = idx
 	c.input = world.inputs[idx]
+	c.fighter = world.fighters[idx]
 	c.screen_tex = vp.get_texture()
 	c.anchor_left = a_left
 	c.anchor_right = a_right
@@ -257,11 +281,186 @@ func _make_console(idx: int, vp: SubViewport, a_left: float, a_right: float) -> 
 
 
 func _on_flip_toggle() -> void:
-	world.p2_flipped = not world.p2_flipped
+	_set_view(1 if Campaign.layout_mode == 2 else 2)
+
+
+func _set_view(view_id: int) -> void:
+	for pad in [console_a, console_b]:
+		for touch_id in pad.touches.keys():
+			pad.on_touch(touch_id, Vector2.ZERO, false)
+		pad.input.clear()
+		pad.input.touch_active = false
+	Campaign.layout_mode = view_id
+	world.arcade = view_id == 0
+	world.p2_flipped = view_id == 2
 	console_b.flipped = world.p2_flipped
+	_arcade.visible = world.arcade
+	console_a.visible = not world.arcade
+	console_b.visible = not world.arcade
+	vp_b.render_target_update_mode = SubViewport.UPDATE_DISABLED if world.arcade else SubViewport.UPDATE_ALWAYS
+	vp_a.size = Vector2i(1280,720) if world.arcade else VIEW_SIZE
+	cam_a.arcade = world.arcade
+	cam_a.view = Vector2(vp_a.size)
+	cam_a.snap()
+	cam_b.snap()
+	_huds[0].scale = Vector2(2,2) if world.arcade else Vector2.ONE
+	_huds[0].size = Vector2(640,360) if world.arcade else Vector2(VIEW_SIZE)
+	_huds[0].position = Vector2.ZERO
+	_huds[1].visible = not world.arcade
+	_buttons[1].text = "显示    /    " + ["街机大屏", "同向双屏", "面对面"][view_id]
+
+
+func _cycle_view() -> void:
+	var next := (Campaign.layout_mode + 1) % 3
+	_set_view(1 if next == 0 and OS.has_feature("mobile") else next)
+	Campaign.save_display()
+
+
+func _build_overlay() -> void:
+	_shortcuts = Button.new()
+	_shortcuts.text = "Ⅱ"
+	_shortcuts.focus_mode = Control.FOCUS_NONE
+	_shortcuts.size = Vector2(52,40)
+	_shortcuts.pressed.connect(_pause.bind(true))
+	add_child(_shortcuts)
+	_shortcuts.set_anchors_preset(Control.PRESET_CENTER)
+	_shortcuts.position = size * 0.5 - _shortcuts.size * 0.5
+	_pause_ui = ColorRect.new()
+	_pause_ui.color = Color("050b20e9")
+	add_child(_pause_ui)
+	_pause_ui.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_pause_ui.visible = false
+	var box := VBoxContainer.new()
+	_pause_ui.add_child(box)
+	box.add_theme_constant_override("separation", 14)
+	box.set_anchors_preset(Control.PRESET_CENTER)
+	box.position = size * 0.5 - Vector2(210, 175)
+	box.size = Vector2(420,350)
+	var actions := [_pause.bind(false), _cycle_view, _return_lobby, _return_home]
+	for i in 4:
+		var b := Button.new()
+		b.text = ["继续游戏", "显示", "返回对战大厅", "回到首页"][i]
+		b.custom_minimum_size = Vector2(420,72)
+		b.add_theme_font_override("font", UiKit.font())
+		b.add_theme_font_size_override("font_size", 24)
+		b.pressed.connect(actions[i])
+		box.add_child(b)
+		_buttons.append(b)
+	_resume = _buttons[0]
+
+
+func _return_lobby() -> void:
+	_pause(false)
+	world.back_to_menu()
+
+
+func _return_home() -> void:
+	if _leaving:
+		return
+	_leaving = true
+	world.freeze_input = true
+	get_tree().change_scene_to_file.call_deferred("res://scenes/main_menu.tscn")
+
+
+func _pause(active: bool) -> void:
+	_paused = active
+	world.freeze_input = active
+	_pause_ui.visible = active
+	for f in world.fighters:
+		f.anim.process_mode = Node.PROCESS_MODE_DISABLED if active else Node.PROCESS_MODE_INHERIT
+	for cam in world.cams:
+		cam.set_process(not active)
+	if active:
+		for pad in [console_a, console_b]:
+			for idx in pad.touches.keys():
+				pad.on_touch(idx,Vector2.ZERO,false)
+			pad.input.clear()
+			pad.input.touch_active = false
+	if active:
+		_resume.grab_focus()
+	else:
+		for b in _buttons:
+			b.release_focus()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and is_node_ready() and _dbg == "" and world.phase == FightWorld.Phase.FIGHT:
+		_pause(true)
+
+
+func _select_card(xy: Vector2) -> void:
+	var selecting := world.phase == FightWorld.Phase.SELECT_CHAR
+	var player := 0 if not world.locked[0] else 1
+	if player==1 and world.mode==1:
+		return
+	for i in 3:
+		if not FightHud.card_rect(640.0,i,selecting).has_point(xy):
+			continue
+		if selecting:
+			var id: String = Roster.ORDER[i]
+			if id not in world.roster_pool():
+				return
+			world.sel_char[player]=id
+		else:
+			world.sel_map[player]=StageData.ORDER[i]
+		world.locked[player]=true
+		Sfx.play("select",-7)
+		return
 
 
 func _input(event: InputEvent) -> void:
+	if _leaving:
+		return
+	if event is InputEventJoypadButton and event.pressed and event.button_index == JOY_BUTTON_START:
+		_pause(not _paused)
+		get_viewport().set_input_as_handled()
+		return
+	if event is InputEventKey and event.pressed and not event.echo:
+		if event.physical_keycode == KEY_ESCAPE:
+			if _paused:
+				_pause(false)
+			elif world.combo_sheet_open:
+				world.set_combo_sheet(false)
+			elif world.phase == FightWorld.Phase.MENU:
+				_return_home()
+			elif world.phase in [FightWorld.Phase.SELECT_CHAR, FightWorld.Phase.SELECT_MAP]:
+				_return_lobby()
+			else:
+				_pause(true)
+			get_viewport().set_input_as_handled()
+			return
+		if event.physical_keycode == KEY_TAB:
+			_cycle_view()
+			get_viewport().set_input_as_handled()
+			return
+		if event.physical_keycode == KEY_F11:
+			get_window().mode = Window.MODE_WINDOWED if get_window().mode == Window.MODE_FULLSCREEN else Window.MODE_FULLSCREEN
+	if _paused:
+		return
+	if event is InputEventKey and event.pressed and not event.echo and world.phase == FightWorld.Phase.FIGHT:
+		# 捕获两次物理帧之间很短的点按。
+		var map := {KEY_J:"a", KEY_K:"b", KEY_L:"c", KEY_I:"d", KEY_W:"up",
+			KEY_1:"a",KEY_2:"b",KEY_3:"c",KEY_5:"d",KEY_UP:"up",
+			KEY_KP_1:"a",KEY_KP_2:"b",KEY_KP_3:"c",KEY_KP_5:"d"}
+		if map.has(event.physical_keycode):
+			var who := 0 if event.physical_keycode in [KEY_J,KEY_K,KEY_L,KEY_I,KEY_W] else 1
+			if who == 0 or world.mode == 0:
+				world.inputs[who].tap(map[event.physical_keycode])
+	if event is InputEventScreenTouch and event.pressed and _shortcuts.visible and _shortcuts.get_global_rect().has_point(event.position):
+		return
+	if world.arcade:
+		if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
+			var ratio := minf(size.x/1280.0, size.y/720.0)
+			var xy: Vector2 = (event.position - size * 0.5) / (2.0 * ratio) + Vector2(320,180)
+			if world.phase in [FightWorld.Phase.SELECT_CHAR, FightWorld.Phase.SELECT_MAP]:
+				_select_card(xy)
+			elif world.combo_sheet_open and FightHud.sheet_close_rect().has_point(xy - Vector2(40,5)):
+				world.set_combo_sheet(false)
+			elif world.phase == FightWorld.Phase.MENU and not world.combo_sheet_open:
+				if xy.y >= 140 and xy.y < 244:
+					var n := int((xy.y-140)/26)
+					world.inputs[0].tap(["a","b","c","d"][n])
+		return
 	if event is InputEventScreenTouch:
 		var t := event as InputEventScreenTouch
 		if UiKit.debug_touch:
@@ -309,16 +508,21 @@ func _sheet_hover(gpos: Vector2) -> void:
 
 func _unhandled_key_input(event: InputEvent) -> void:
 	var k := event as InputEventKey
-	if k == null or not k.pressed or k.echo:
+	if _paused or k == null or not k.pressed or k.echo:
 		return
 	match k.physical_keycode:
 		KEY_F:
 			_on_flip_toggle()
-		KEY_ESCAPE:
-			if world.combo_sheet_open:
-				world.set_combo_sheet(false)
-			else:
-				world.back_to_menu()
+		KEY_T:
+			if world.phase == FightWorld.Phase.MENU and not world.combo_sheet_open:
+				world.practice = true
+				world.open_select(1)
+		KEY_R:
+			if world.practice and world.phase == FightWorld.Phase.FIGHT:
+				world._start_round()
+		KEY_G:
+			if world.practice:
+				world.practice_guard = not world.practice_guard
 		# 首页按字母 C 唤出 / 关闭连招表；L（1P 的 C 键）和小键盘 3（2P 的 C 键）
 		# 由 FightWorld 统一处理，这里不重复响应
 		KEY_C:

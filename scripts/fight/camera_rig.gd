@@ -16,6 +16,7 @@ var me: Fighter
 var other: Fighter
 var stage_w := 1800.0
 var shake := 0.0
+var arcade := false
 
 
 func _process(delta: float) -> void:
@@ -25,11 +26,16 @@ func _process(delta: float) -> void:
 	mid.y = minf(me.position.y, other.position.y) * 0.5 - 78.0
 	var need_w := absf(me.position.x - other.position.x) + 320.0
 	var need_h := absf(me.position.y - other.position.y) + 310.0
-	var z := clampf(minf(view.x / need_w, view.y / need_h), MIN_ZOOM, MAX_ZOOM)
+	var z := clampf(minf(view.x / need_w, view.y / need_h), maxf(view.x / stage_w, view.y / 1070.0) if arcade else MIN_ZOOM, 2.12 if arcade else MAX_ZOOM)
 	zoom = zoom.lerp(Vector2(z, z), clampf(delta * 6.0, 0.0, 1.0))
+	if arcade:
+		mid.y -= 40.0
+		zoom = Vector2.ONE * minf(zoom.x, z + 0.06)
 	var half := view * 0.5 / zoom
 	var cx := clampf(mid.x, half.x, maxf(half.x, stage_w - half.x))
 	var cy := clampf(mid.y, top_limit + half.y, maxf(top_limit + half.y, bottom_limit - half.y))
+	if arcade:
+		cy = clampf(mid.y, -896.0 + half.y, 176.0 - half.y)
 	global_position = global_position.lerp(Vector2(cx, cy), clampf(delta * 9.0, 0.0, 1.0))
 	if shake > 0.0:
 		offset = Vector2(randf_range(-1.0, 1.0), randf_range(-1.0, 1.0)) * shake
@@ -39,5 +45,5 @@ func _process(delta: float) -> void:
 
 
 func snap() -> void:
-	zoom = Vector2(0.9, 0.9)
+	zoom = Vector2.ONE * (1.72 if arcade else 0.9)
 	global_position = Vector2(stage_w * 0.5, -78.0)

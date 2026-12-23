@@ -20,6 +20,8 @@ func _ready() -> void:
 
 
 func play(sfx_name: String, volume_db := -6.0) -> void:
+	if AudioServer.get_driver_name() == "Dummy":
+		return
 	var stream: AudioStream = _cache.get(sfx_name)
 	if stream == null:
 		var path := SFX_DIR + sfx_name + ".wav"
@@ -35,6 +37,8 @@ func play(sfx_name: String, volume_db := -6.0) -> void:
 
 
 func start_bgm() -> void:
+	if AudioServer.get_driver_name() == "Dummy":
+		return
 	if _bgm.playing:
 		return
 	var path := "res://audio/bgm.wav"

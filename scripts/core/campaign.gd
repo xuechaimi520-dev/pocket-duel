@@ -5,6 +5,23 @@ extends Node
 
 const SAVE_PATH := "user://campaign.cfg"
 
+# 显示偏好与通关进度独立，训练不会解锁正式对战角色。
+var layout_mode := 2 if OS.has_feature("mobile") else 0
+var next_match := ""
+var survival_best := 0
+const SCORE_PATH := "user://survival.cfg"
+
+func save_streak(streak:int) -> void:
+	if streak <= survival_best:
+		return
+	survival_best = streak
+	if OS.get_environment("PD_NO_SAVE") == "1":
+		return
+	var scores := ConfigFile.new()
+	scores.set_value("arena","best",survival_best)
+	scores.save(SCORE_PATH)
+
+var reduced_motion := false
 var cleared: Array = []
 var selected_stage := ""
 
@@ -14,6 +31,24 @@ var _debug_cleared := -1
 
 func _ready() -> void:
 	load_progress()
+	var scores := ConfigFile.new()
+	if scores.load(SCORE_PATH)==OK:
+		survival_best = maxi(0,int(scores.get_value("arena","best",0)))
+	var prefs := ConfigFile.new()
+	if prefs.load("user://display.cfg") == OK:
+		layout_mode = clampi(int(prefs.get_value("view", "layout", layout_mode)), 0, 2)
+		reduced_motion = bool(prefs.get_value("view", "reduce", false))
+	if OS.has_feature("mobile") and layout_mode == 0:
+		layout_mode = 2
+
+
+func save_display() -> void:
+	if OS.get_environment("PD_NO_SAVE") == "1":
+		return
+	var prefs := ConfigFile.new()
+	prefs.set_value("view", "layout", layout_mode)
+	prefs.set_value("view", "reduce", reduced_motion)
+	prefs.save("user://display.cfg")
 
 
 func load_progress() -> void:

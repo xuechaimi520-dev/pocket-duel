@@ -4,7 +4,7 @@ extends UiScreenBase
 ## 点击「开始教学」后进入单人闯关战斗场景（scenes/stage_play.tscn，由 stage_play.gd 读取 Campaign.selected_stage 开课），
 ## 击败守关 Boss 后由 StagePlay 调用 Campaign.mark_cleared()，回到本界面即刷新解锁状态。
 
-const MODE_SELECT_SCENE := "res://scenes/mode_select.tscn"
+const MODE_SELECT_SCENE := "res://scenes/main_menu.tscn"
 const PLAY_SCENE := "res://scenes/stage_play.tscn"
 
 const BOARD_POS := Vector2(64.0, 172.0)

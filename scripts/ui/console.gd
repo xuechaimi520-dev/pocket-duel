@@ -11,6 +11,7 @@ const BTN_OFFSETS := {
 	"a": Vector2(66, 0), "b": Vector2(0, 66), "c": Vector2(-66, 0), "d": Vector2(0, -66),
 }
 
+var fighter: Fighter
 var player_index := 0
 var flipped := false
 var input: PlayerInput
@@ -67,6 +68,8 @@ func _process(_delta: float) -> void:
 			_screen.texture = screen_tex
 		_layout()
 	rotation = PI if flipped else 0.0
+	if visible:
+		queue_redraw()
 
 
 func _accent() -> Color:
@@ -198,7 +201,8 @@ func _release(n: String) -> void:
 func _draw() -> void:
 	var w := size.x
 	var h := size.y
-	_shell.bg_color = Color("d9d1be") if player_index == 0 else Color("3d4454")
+	_shell.bg_color = Color("e3dfd2") if player_index == 0 else Color("303956")
+	_shell.border_color = Color("aaa894") if player_index == 0 else Color("535f84")
 	draw_style_box(_shell, Rect2(8, 6, w - 16, h - 14))
 	# 顶部高光
 	draw_rect(Rect2(30, 14, w - 60, 6), Color(1, 1, 1, 0.12))
@@ -211,6 +215,17 @@ func _draw() -> void:
 	# 装饰条 + 文字
 	draw_rect(Rect2(bez.position.x + 8, bez.end.y + 10, bez.size.x - 16, 5), _accent())
 	var label := "POCKET DUEL"
+	var glow := fighter != null and fighter.energy >= Fighter.MAX_ENERGY
+	var signal_col := Color("ff384e") if fighter!=null and fighter.hp<25.0 else Color("4ee5ba")
+	var led_x := w * 0.5
+	for i in 6:
+		draw_rect(Rect2(led_x-36+i*12,bez.end.y+28,8,9),
+			signal_col if fighter!=null and fighter.hp>i*100.0/6.0 else Color("13182966"))
+	if fighter != null and fighter.parry_flash > 0:
+		draw_rect(bez.grow(2),Color("ffcf65"),false,4)
+	for side in [-1,1]:
+		var px:float = w*0.5+side*43
+		draw_line(Vector2(px,h-120),Vector2(px+side*22,h-146),Color("1719324f"),5)
 	draw_string(_font, Vector2(bez.position.x + 10, bez.end.y + 40), label,
 		HORIZONTAL_ALIGNMENT_LEFT, 260, 18, Color(0.12, 0.12, 0.16, 0.9) if player_index == 0 else Color(0.85, 0.88, 0.95, 0.9))
 	draw_string(_font, Vector2(bez.end.x - 120, bez.end.y + 40), "%dP" % (player_index + 1),
@@ -220,7 +235,10 @@ func _draw() -> void:
 	draw_circle(stick_center + Vector2(0, 4), stick_radius, Color(0, 0, 0, 0.35))
 	draw_circle(stick_center, stick_radius, Color("2a2c35"))
 	draw_arc(stick_center, stick_radius - 2.0, 0.0, TAU, 48, Color(1, 1, 1, 0.12), 2.0)
-	var knob := stick_center + stick_knob
+	var movement := stick_knob
+	if not input.touch_active:
+		movement = Vector2(input.move_x,float(input.down)-float(input.up)).limit_length()*stick_radius*.48
+	var knob := stick_center + movement
 	draw_circle(knob + Vector2(0, 3), stick_radius * 0.52, Color(0, 0, 0, 0.4))
 	draw_circle(knob, stick_radius * 0.52, Color("4a4e5c"))
 	draw_circle(knob + Vector2(-stick_radius * 0.12, -stick_radius * 0.14), stick_radius * 0.26, Color(1, 1, 1, 0.16))
@@ -228,9 +246,15 @@ func _draw() -> void:
 	# 按键
 	for n in BTN_NAMES:
 		var p: Vector2 = btn_pos[n]
-		var r := btn_radius * (0.92 if btn_down[n] else 1.0)
+		var held:bool = btn_down[n] or bool(input.get(n))
+		if held:
+			p.y += 3
+		var r := btn_radius * (0.92 if held else 1.0)
+		draw_circle(p,btn_radius+5,Color("0e102d88"))
+		if n=="c" and glow:
+			draw_arc(p,r+6,0,TAU,40,Color("ffe45c"),4)
 		var col: Color = BTN_COLORS[n]
-		if btn_down[n]:
+		if held:
 			col = col.darkened(0.3)
 		draw_circle(p + Vector2(0, 4), btn_radius, Color(0, 0, 0, 0.35))
 		draw_circle(p, r, col)

@@ -553,7 +553,7 @@ func _draw_result(a: float) -> void:
 	_draw_str(Vector2(p.position.x, p.position.y + 218.0),
 		"完成 %d / %d 节教学  ·  击败 Boss「%s」" % [play.lessons.size(), play.lessons.size(), boss_name],
 		24, _a(Color(0.80, 0.86, 0.98), 0.9 * a), HORIZONTAL_ALIGNMENT_CENTER, p.size.x)
-	_draw_str(Vector2(p.position.x, p.position.y + 272.0), "加入双人对战角色池", 27, Color(accent.r, accent.g, accent.b, a),
+	_draw_str(Vector2(p.position.x, p.position.y + 272.0), "关卡战绩与解锁奖励", 27, Color(accent.r, accent.g, accent.b, a),
 		HORIZONTAL_ALIGNMENT_CENTER, p.size.x, bold, true)
 
 	var unlocks: Array = UnlockData.stage_unlocks(stage_id)
@@ -577,13 +577,13 @@ func _draw_result(a: float) -> void:
 		draw_rect(Rect2(r.position.x + 4.0, r.position.y + 12.0, 6.0, r.size.y - 24.0), _a(ecol, a))
 		var nm := UnlockData.display_name(cid)
 		if kind == "boss":
-			nm = "BOSS 占位  " + nm
+			nm = "击败首领  " + nm
 		else:
 			nm = "新角色  " + nm
 		_draw_str(Vector2(r.position.x + 28.0, r.position.y + 37.0), nm, 26, _a(Color(1, 1, 1), a),
 			HORIZONTAL_ALIGNMENT_LEFT, -1.0, bold, true)
 		var nm_w := bold.get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 26).x
-		var hint := "Boss 角色池占位 · 招式与图集后续补齐" if kind == "boss" else UnlockData.unlock_hint(cid) + " · 已可上场"
+		var hint := "守关者战绩 · 不可选用" if kind == "boss" else UnlockData.unlock_hint(cid) + " · 已可上场"
 		_draw_str(Vector2(r.position.x + 28.0 + nm_w + 20.0, r.position.y + 36.0), hint, 20,
 			_a(Color(0.76, 0.83, 0.96), 0.82 * a), HORIZONTAL_ALIGNMENT_LEFT, -1.0)
 		var pill := Rect2(r.position.x + r.size.x - 128.0, r.position.y + 13.0, 106.0, 30.0)
@@ -591,11 +591,11 @@ func _draw_result(a: float) -> void:
 		psb.bg_color = Color(ecol.r, ecol.g, ecol.b, (0.9 if kind != "boss" else 0.55) * a)
 		psb.set_corner_radius_all(15)
 		draw_style_box(psb, pill)
-		_draw_str(Vector2(pill.position.x, pill.position.y + 22.0), "可用" if kind != "boss" else "占位", 19,
+		_draw_str(Vector2(pill.position.x, pill.position.y + 22.0), "可用" if kind != "boss" else "已胜", 19,
 			Color(0.06, 0.08, 0.14, a), HORIZONTAL_ALIGNMENT_CENTER, pill.size.x, bold)
 		row_y += row_h + row_gap
 
-	_draw_str(Vector2(p.position.x, p.position.y + 474.0), "Boss 目前只占角色栏位，不会出现在双人对战选人里。", 19,
+	_draw_str(Vector2(p.position.x, p.position.y + 474.0), "在自由训练中可试用全部三名格斗家。", 19,
 		_a(Color(1, 1, 1), 0.5 * a), HORIZONTAL_ALIGNMENT_CENTER, p.size.x)
 
 	for b in result_buttons():

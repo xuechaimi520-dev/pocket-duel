@@ -4,6 +4,7 @@ extends Node2D
 ## 整个世界只存在一份，被两个 SubViewport 共享渲染（各自镜头）。
 
 signal flip_toggle_requested
+signal home_requested
 
 enum Phase { MENU, SELECT_CHAR, SELECT_MAP, INTRO, FIGHT, ROUND_END, MATCH_END }
 
@@ -56,6 +57,35 @@ var sub_message := ""
 var combo_sheet_open := false
 ## 新手教学关（StagePlay）接管回合流程：FIGHT 阶段不再自己计时 / 判负，胜负由教学脚本判定
 var tutorial_mode := false
+var practice := false
+var survival := false
+var streak := 0
+var freeze_input := false
+var arcade := false
+var finisher := false
+var practice_guard := false
+var practice_idle := 0.0
+var perfects := [0, 0]
+var best_chain := [0, 0]
+var ai2 := AIController.new()
+var mirror_material: ShaderMaterial
+
+func _refresh_colors() -> void:
+	# 同角色对局给右方切换为对比色，白色高光与透明像素保持不变。
+	var mirror := fighters[0].char_id == fighters[1].char_id
+	if mirror and mirror_material == null:
+		var shader := Shader.new()
+		shader.code = "shader_type canvas_item; void fragment() { COLOR.rgb = COLOR.brg; }"
+		mirror_material = ShaderMaterial.new()
+		mirror_material.shader = shader
+	fighters[1].anim.material = mirror_material if mirror else null
+
+
+var _swings: Array[Fighter] = []
+var _contacts: Array[Dictionary] = []
+
+func roster_pool() -> Array:
+	return Roster.ORDER if practice else UnlockData.unlocked_fighters()
 ## 命中日志（教学关判定教学目标用）：每次 _apply_hit 结算成功（hit / counter / block）追加一条
 var hit_log: Array = []
 var p2_flipped := true
@@ -139,7 +169,7 @@ func reset_positions() -> void:
 func open_select(m: int) -> void:
 	mode = m
 	locked = [false, false]
-	var avail: Array = UnlockData.unlocked_fighters()
+	var avail: Array = roster_pool()
 	sel_char = [String(avail[0]), String(avail[mini(1, avail.size() - 1)])]
 	sel_map = [StageData.ORDER[0], StageData.ORDER[0]]
 	phase = Phase.SELECT_CHAR
@@ -150,6 +180,9 @@ func open_select(m: int) -> void:
 
 
 func start_match(m: int) -> void:
+	streak = 0
+	perfects = [0, 0]
+	best_chain = [0, 0]
 	mode = m
 	wins = [0, 0]
 	round_no = 1
@@ -163,6 +196,9 @@ func start_match(m: int) -> void:
 
 ## 本回合地图：前两局按 P1、P2 选择的顺序；第三局（1:1 时）从两张里随机
 func _round_map() -> String:
+	if survival:
+		var first := StageData.ORDER.find(sel_map[0])
+		return StageData.ORDER[(first+streak)%StageData.ORDER.size()]
 	var sid := String(map_queue[mini(round_no - 1, map_queue.size() - 1)])
 	if sid == "?":
 		var pool := [sel_map[0], sel_map[1]]
@@ -171,12 +207,27 @@ func _round_map() -> String:
 
 
 func _start_round() -> void:
+	finisher = false
+	practice_idle = 0.0
+	hitstop = 0.0
 	_clear_projectiles()
 	var sid := _round_map()
 	last_round_map = sid
 	stage.load_stage(sid)
 	stage_width = stage.width
+	var carry := fighters[0].hp
+	var bank := fighters[0].energy
+	if survival:
+		var opponent_id: String = Roster.ORDER[(Roster.ORDER.find(sel_char[0])+1+streak)%Roster.ORDER.size()]
+		fighters[1].set_char(opponent_id)
+	_refresh_colors()
 	reset_positions()
+	if survival:
+		if streak > 0:
+			fighters[0].hp = minf(100.0, carry + 18)
+			fighters[0].energy = bank
+		fighters[1].energy = minf(80.0, 8.0 * streak)
+		ai = AIController.new()
 	timer = ROUND_TIME
 	phase = Phase.INTRO
 	phase_time = 0.0
@@ -199,22 +250,40 @@ func _clear_projectiles() -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if freeze_input:
+		return
 	time += delta
 	if debug_script:
 		_run_script(delta)
 	else:
 		_apply_keyboard()
-	if mode == 1 and phase == Phase.FIGHT and not debug_passive_p2:
+	if practice and phase == Phase.FIGHT:
+		inputs[1].clear()
+		inputs[1].d = practice_guard
+		if not fighters[1].in_hitstun():
+			fighters[1].facing = 1 if fighters[0].position.x > fighters[1].position.x else -1
+	elif mode == 1 and phase == Phase.FIGHT and not debug_passive_p2:
 		ai.think(delta, fighters[1], fighters[0], inputs[1])
 	if debug_ai_p1 and phase == Phase.FIGHT:
 		ai.think(delta, fighters[0], fighters[1], inputs[0])
 	if debug_ai_p2 and phase == Phase.FIGHT:
-		ai.think(delta, fighters[1], fighters[0], inputs[1])
+		ai2.think(delta, fighters[1], fighters[0], inputs[1])
 	if debug_force_special and phase == Phase.FIGHT:
 		fighters[0].energy = Fighter.MAX_ENERGY
 		inputs[0].c = fighters[0].state != Fighter.S.ATTACK
-	for inp in inputs:
-		inp.update()
+	# 顿帧期间记录短按，恢复模拟的第一帧再消费按键边沿。
+	if hitstop > 0.0:
+		for inp in inputs:
+			if inp.a: inp.tap("a")
+			if inp.b: inp.tap("b")
+			if inp.c: inp.tap("c")
+			if inp.d and not inp._pd: inp.tap("d")
+			if inp.up: inp.tap("up")
+		for f in fighters:
+			f._record_dir()
+	else:
+		for inp in inputs:
+			inp.update()
 
 	if hitstop > 0.0:
 		hitstop -= delta
@@ -222,8 +291,14 @@ func _physics_process(delta: float) -> void:
 		_phase(delta)
 		if not debug_freeze:
 			for f in fighters:
-				f.step(delta)
+				f.prepare_guard(delta)
+			var slow := phase == Phase.ROUND_END and phase_time < 0.44 and finisher and not Campaign.reduced_motion
+			for f in fighters:
+				f.step(delta * 0.36 if slow else delta)
+		_space_fighters()
+		_collect_melee()
 		_update_projectiles(delta)
+		_resolve_contacts()
 	if debug_log and phase != _last_phase:
 		_last_phase = phase
 		print("[phase] %s round=%d wins=%s timer=%.1f map=%s" % [Phase.keys()[phase], round_no, str(wins), timer, last_round_map])
@@ -231,13 +306,14 @@ func _physics_process(delta: float) -> void:
 
 
 func _apply_keyboard() -> void:
+	var pads := Input.get_connected_joypads()
 	var keys := [
 		[KEY_A, KEY_D, KEY_W, KEY_S, KEY_J, KEY_K, KEY_L, KEY_I],
 		[KEY_LEFT, KEY_RIGHT, KEY_UP, KEY_DOWN, KEY_KP_1, KEY_KP_2, KEY_KP_3, KEY_KP_5],
 	]
 	for i in 2:
 		# 人机模式下 2P 从开场起就交给电脑
-		if mode == 1 and i == 1 and phase >= Phase.INTRO:
+		if mode == 1 and i == 1 and phase >= Phase.INTRO and phase != Phase.MATCH_END:
 			continue
 		var inp := inputs[i]
 		if inp.touch_active:
@@ -252,6 +328,24 @@ func _apply_keyboard() -> void:
 		inp.b = Input.is_physical_key_pressed(k[5])
 		inp.c = Input.is_physical_key_pressed(k[6])
 		inp.d = Input.is_physical_key_pressed(k[7])
+		if i == 1:
+			inp.a = inp.a or Input.is_physical_key_pressed(KEY_1)
+			inp.b = inp.b or Input.is_physical_key_pressed(KEY_2)
+			inp.c = inp.c or Input.is_physical_key_pressed(KEY_3)
+			inp.d = inp.d or Input.is_physical_key_pressed(KEY_5)
+		if i < pads.size():
+			var pad := pads[i]
+			var axis := Input.get_joy_axis(pad, JOY_AXIS_LEFT_X)
+			if absf(axis) > 0.35:
+				inp.move_x = signf(axis)
+			if Input.is_joy_button_pressed(pad, JOY_BUTTON_DPAD_LEFT): inp.move_x = -1.0
+			if Input.is_joy_button_pressed(pad, JOY_BUTTON_DPAD_RIGHT): inp.move_x = 1.0
+			inp.up = inp.up or Input.is_joy_button_pressed(pad, JOY_BUTTON_DPAD_UP) or Input.get_joy_axis(pad, JOY_AXIS_LEFT_Y) < -0.6
+			inp.down = inp.down or Input.is_joy_button_pressed(pad, JOY_BUTTON_DPAD_DOWN) or Input.get_joy_axis(pad, JOY_AXIS_LEFT_Y) > 0.6
+			inp.a = inp.a or Input.is_joy_button_pressed(pad, JOY_BUTTON_A)
+			inp.b = inp.b or Input.is_joy_button_pressed(pad, JOY_BUTTON_B)
+			inp.c = inp.c or Input.is_joy_button_pressed(pad, JOY_BUTTON_X)
+			inp.d = inp.d or Input.is_joy_button_pressed(pad, JOY_BUTTON_Y)
 
 
 func _any_pressed(btn: String) -> bool:
@@ -292,14 +386,21 @@ func _cycle(arr: Array, cur: String, dir: int) -> String:
 
 
 ## 选人 / 选图：各自用左右移动光标、A 确认、B 撤销；人机模式 2P 由电脑随机选择
-func _select_tick(delta: float) -> void:
-	phase_time += delta
+func _select_tick(_delta: float) -> void:
+	# 切换场景时首页的确认键可能尚未抬起；先消费初始边沿。
+	if phase_time < 0.12 and not debug_script:
+		return
 	var is_char := phase == Phase.SELECT_CHAR
-	var options: Array = UnlockData.unlocked_fighters() if is_char else StageData.ORDER
+	var options: Array = roster_pool() if is_char else StageData.ORDER
 	var sel: Array = sel_char if is_char else sel_map
 	for i in 2:
 		var inp := inputs[i]
 		if mode == 1 and i == 1:
+			if survival:
+				var list: Array = Roster.ORDER if is_char else StageData.ORDER
+				sel[1] = list[(list.find(sel[0]) + (1 if is_char else 0)) % list.size()]
+				locked[1] = true
+				continue
 			if not locked[1] and phase_time >= 0.7:
 				sel[1] = String(options[_rng.randi_range(0, options.size() - 1)])
 				locked[1] = true
@@ -360,6 +461,12 @@ func _phase(delta: float) -> void:
 		Phase.FIGHT:
 			if tutorial_mode:
 				return
+			if practice:
+				fighters[0].energy = Fighter.MAX_ENERGY
+				practice_idle += delta
+				if fighters[1].hp <= 0.0 or practice_idle > 2.0:
+					reset_practice()
+				return
 			timer -= delta
 			if timer <= 0.0:
 				timer = 0.0
@@ -373,6 +480,16 @@ func _phase(delta: float) -> void:
 					fighters[_winner].set_win()
 					Sfx.play("win", -4.0)
 			if phase_time >= 2.8:
+				if survival:
+					if _winner == 0:
+						round_no += 1
+						_start_round()
+					else:
+						phase = Phase.MATCH_END
+						phase_time = 0.0
+						message = "擂台结束   %d 连胜" % streak
+						sub_message = "A  再挑战     B  返回首页"
+					return
 				if wins[0] >= WINS_NEEDED or wins[1] >= WINS_NEEDED:
 					phase = Phase.MATCH_END
 					phase_time = 0.0
@@ -382,13 +499,31 @@ func _phase(delta: float) -> void:
 					round_no += 1
 					_start_round()
 		Phase.MATCH_END:
-			if _any_pressed("a"):
+			if inputs[0].a_pressed or (mode == 0 and inputs[1].a_pressed):
 				start_match(mode)
-			elif _any_pressed("b"):
-				back_to_menu()
+			elif inputs[0].b_pressed or (mode == 0 and inputs[1].b_pressed):
+				if survival:
+					home_requested.emit()
+				else:
+					back_to_menu()
+
+
+func reset_practice() -> void:
+	practice_idle = 0.0
+	if fighters[1].hp <= 0.0:
+		_clear_projectiles()
+		reset_positions()
+	else:
+		fighters[1].hp = Fighter.MAX_HP
 
 
 func back_to_menu() -> void:
+	survival = false
+	practice = false
+	practice_guard = false
+	mode = 0
+	for inp in inputs:
+		inp.clear()
 	phase = Phase.MENU
 	phase_time = 0.0
 	fight_active = false
@@ -424,23 +559,30 @@ func _end_round(kind: String) -> void:
 		sub_message = "%s 拿下本回合" % _name_of(_winner)
 	else:
 		sub_message = "平局"
+	if survival and _winner != 0:
+		sub_message = "平局，守擂结束" if _winner < 0 else "挑战结束"
+	elif survival:
+		streak += 1
+		Campaign.save_streak(streak)
+		sub_message = "%d 连胜  ·  下一场恢复 18 点生命" % streak
 
 
 # ------------------------------------------------------------ 判定
 ## 结算一次命中：连击累计 + 伤害递减 + COUNTER + 特效 / 音效 / 震屏。返回 take_hit 的结果。
 func _apply_hit(attacker: Fighter, def: Fighter, atk: Dictionary, from_x: float, fx_pos: Vector2, flip: bool) -> String:
 	var scale := 1.0
-	if def.in_hitstun():
-		attacker.combo += 1
-		scale = maxf(0.45, 1.0 - 0.12 * float(attacker.combo - 1))
-	else:
-		attacker.combo = 1
-		attacker.combo_dmg = 0.0
+	var continues := def.in_hitstun()
+	var next_combo := attacker.combo + 1 if continues else 1
+	scale = maxf(0.45, 1.0 - 0.12 * float(next_combo - 1))
 	var a2 := atk.duplicate()
 	a2["scale"] = scale
 	var res := def.take_hit(a2, from_x)
 	if res == "none":
 		return res
+	if res == "hit" or res == "counter":
+		attacker.combo = next_combo
+		if not continues:
+			attacker.combo_dmg = 0.0
 	if debug_log:
 		print("[hit] atk=%s res=%s def_hp=%.0f combo=%d" % [String(atk.get("name", "?")), res, def.hp, attacker.combo])
 	var heavy: bool = atk.get("heavy", false)
@@ -449,11 +591,25 @@ func _apply_hit(attacker: Fighter, def: Fighter, atk: Dictionary, from_x: float,
 		hit_log.pop_front()
 	hit_log.append({"t": time, "attacker": attacker.player_index, "name": String(atk.get("name", "")),
 		"res": res, "combo": attacker.combo, "heavy": heavy, "def_crouch": def.crouching, "hp": def.hp})
+	if res == "parry":
+		perfects[def.player_index] += 1
+		spawn_fx(fx_pos, "block", not flip)
+		hitstop = 0.115
+		if not atk.get("ranged", false):
+			attacker.repel()
+		return res
 	if res == "block":
 		# flip = 攻击者面朝左。护盾图集默认罩在角色右侧（防来自右边的攻击），所以要取反才朝向攻击者
 		spawn_fx(fx_pos, "block", not flip)
 		attacker.energy = minf(Fighter.MAX_ENERGY, attacker.energy + 3.0)
 		return res
+	practice_idle = 0.0
+	best_chain[attacker.player_index] = maxi(best_chain[attacker.player_index], attacker.combo)
+	if attacker.char_id == "p3" and attacker.combo >= 2:
+		attacker.burn_ready = true
+	if def.hp <= 0.0 and not practice and not tutorial_mode:
+		finisher = finisher or heavy or res == "counter"
+		hitstop = 0.21 if finisher else 0.14
 	attacker.energy = minf(Fighter.MAX_ENERGY, attacker.energy + 8.0)
 	attacker.combo_dmg += float(atk["dmg"]) * scale * (1.25 if res == "counter" else 1.0)
 	attacker.combo_timer = 1.6
@@ -467,21 +623,74 @@ func _apply_hit(attacker: Fighter, def: Fighter, atk: Dictionary, from_x: float,
 	return res
 
 
-func try_hit(attacker: Fighter, atk: Dictionary) -> void:
-	if phase != Phase.FIGHT:
+# 同一物理帧内先收集，后结算。先出现在数组中的角色不能吃掉对方已生效的拳。
+func try_hit(attacker: Fighter, _atk: Dictionary) -> void:
+	if phase == Phase.FIGHT:
+		_swings.append(attacker)
+
+
+func _space_fighters() -> void:
+	if phase != Phase.FIGHT or tutorial_mode:
 		return
-	var def := attacker.opponent
-	if def == null or def.invulnerable():
+	var a := fighters[0]
+	var b := fighters[1]
+	if not a.on_floor or not b.on_floor or absf(a.position.y - b.position.y) > 40:
 		return
-	var hb := attacker.hitbox()
-	var tb := def.hurtbox()
-	if not hb.intersects(tb):
+	var dist := b.position.x - a.position.x
+	var gap := 62.0 - absf(dist)
+	if gap <= 0:
 		return
-	hitstop = float(atk["stop"])
-	var center := Vector2(clampf(hb.get_center().x, tb.position.x, tb.end.x), tb.get_center().y - 10.0)
-	var res := _apply_hit(attacker, def, atk, attacker.position.x, center, attacker.facing < 0)
-	if res != "none":
-		attacker.attack_hit = true
+	var sign_x := 1.0 if dist >= 0 else -1.0
+	var da := _room(a, -sign_x, gap)
+	var db := _room(b, sign_x, gap)
+	var push := minf(da, maxf(gap * 0.5, gap - db))
+	a.position.x -= sign_x * push
+	b.position.x += sign_x * minf(db, gap - push)
+
+
+func _room(f: Fighter, direction: float, amount: float) -> float:
+	var x := f.position.x
+	var room := minf(amount, x - WALL if direction < 0 else stage_width - WALL - x)
+	for r in stage.solids:
+		if f.position.y <= r.position.y + 1 or f.position.y - float(f.cfg["body_h"]) >= r.end.y:
+			continue
+		if direction > 0 and r.position.x >= x:
+			room = minf(room, r.position.x - x - Fighter.COL_W)
+		if direction < 0 and r.end.x <= x:
+			room = minf(room, x - r.end.x - Fighter.COL_W)
+	return maxf(0.0, room)
+
+
+func _collect_melee() -> void:
+	for a in _swings:
+		var target := a.opponent
+		if target.invulnerable():
+			continue
+		if a.attack.get("height") == "throw":
+			# 投技抓站防与蹲防，不能抓空中、出招或受击中的对手。
+			if not target.on_floor or target.state in [Fighter.S.ATTACK, Fighter.S.HIT, Fighter.S.LAUNCH]:
+				continue
+		var hb := a.hitbox()
+		var tb := target.hurtbox()
+		if hb.intersects(tb):
+			var center := Vector2(clampf(hb.get_center().x, tb.position.x, tb.end.x), tb.get_center().y - 10.0)
+			_contacts.append({"a":a,"atk":a.attack,"x":a.position.x,"point":center,"flip":a.facing<0})
+	_swings.clear()
+
+
+func _resolve_contacts() -> void:
+	var freeze := 0.0
+	for info in _contacts:
+		var a: Fighter = info.a
+		var atk: Dictionary = info.atk
+		var result := _apply_hit(a,a.opponent,atk,info.x,info.point,info.flip)
+		if result == "none":
+			continue
+		freeze = maxf(freeze, maxf(hitstop, float(atk.get("stop", 0.09))))
+		if not atk.has("ranged") and result in ["hit","counter"]:
+			a.attack_hit = true
+	_contacts.clear()
+	hitstop = maxf(hitstop,freeze)
 
 
 func spawn_projectile(owner_f: Fighter, atk: Dictionary) -> void:
@@ -542,10 +751,9 @@ func _update_projectiles(delta: float) -> void:
 			if hb.intersects(def.hurtbox()):
 				p["dead"] = true
 				var pd := {"dmg": float(p["dmg"]), "kb": float(p["kb"]), "height": "mid",
-					"heavy": true, "launch": true, "name": String(p["name"])}
-				hitstop = 0.09
-				_apply_hit(owner_f, def, pd, node.position.x - float(p["facing"]) * 30.0,
-					node.position, p["facing"] < 0)
+					"heavy": true, "launch": true, "ranged": true, "name": String(p["name"])}
+				_contacts.append({"a":owner_f,"atk":pd,"x":node.position.x - float(p["facing"])*30.0,
+					"point":node.position,"flip":p["facing"] < 0})
 		if p["dead"] or node.position.x < -40.0 or node.position.x > stage_width + 40.0:
 			node.queue_free()
 			p["remove"] = true
@@ -664,6 +872,8 @@ func _update_fx(delta: float) -> void:
 
 
 func _shake(amount: float) -> void:
+	if Campaign.reduced_motion:
+		return
 	for c in cams:
 		c.shake = maxf(c.shake, amount)
 

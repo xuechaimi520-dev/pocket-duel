@@ -3,6 +3,21 @@
 左右各一台复古掌机，上方小屏分屏显示同一场战斗（各自镜头跟随自己的角色），下方摇杆 + 四个按键。
 1280×720，GL Compatibility 渲染，全部节点由脚本搭建。
 
+## 街机版
+
+详见[操作、模式与存档说明](docs/街机版说明.md)。首页可直接进入双人对战、单人闯关、人机挑战、自由训练、生存擂台。电脑默认大屏，Tab 切换到双掌机模式，F11 全屏。新角色试用请先进入自由训练。
+
+Windows 版可在 Godot 4.8 的项目导出中选择 Windows Desktop，安装匹配的官方导出模板，并先创建 build/windows 目录。桌面版使用 OpenGL 兼容渲染。下面原版的 A/B/C/D 菜单说明指对战大厅。
+
+运行核心机制回归测试时，指定本机 Godot 4.8 程序并切换到项目根目录。预期输出为 ARCADE_CHECKS 39 FAILED 0。两次测试的日志都不应出现 SCRIPT ERROR。完整闯关测试的最后一行应包含 cleared_count=3。
+
+```powershell
+$env:PD_NO_SAVE='1'
+godot --headless --path . --fixed-fps 60 --quit-after 610 res://tests/arcade_checks.tscn
+$env:PD_PLAY_AUTO='all'
+godot --headless --path . --fixed-fps 60 --quit-after 30001 res://scenes/stage_play.tscn
+```
+
 ## 仓库
 
 - GitHub：<https://github.com/D1sTill/pocket-duel>（游戏第一个版本，标签 `v1.0`）
