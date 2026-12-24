@@ -1,9 +1,13 @@
 # -*- coding: utf-8 -*-
 """
-生成可选角色名册（3 名）：
-  p1 奶蛙   —— 现有外部图集（art/chars/p1/config.json）
-  p2 苍雷   —— 现有图集（art/chars/p2/sheet.png，参数与 char_frames.gd 一致）
-  p3 赤焰   —— 按原型红衣道服风格程序生成
+生成可选角色名册（7 名）：
+  p1 奶蛙     —— 现有外部图集（art/chars/p1/config.json）
+  p2 苍雷     —— 现有图集（art/chars/p2/sheet.png，参数与 char_frames.gd 一致）
+  p3 赤焰     —— 按原型红衣道服风格程序生成
+  p4 唐展     —— 像素自定义角色（由 build_custom_chars.py 生成）
+  p5 哈基米   —— 像素自定义角色（由 build_custom_chars.py 生成）
+  p6 咕咕嘎嘎 —— 像素自定义角色（由 build_custom_chars.py 生成）
+  p7 睡衣灭霸 —— 像素自定义角色（由 build_custom_chars.py 生成）
 
 输出 art/chars/<id>/sheet.png + config.json，以及 scripts/fight/roster.gd
 """
@@ -86,6 +90,9 @@ def gd_char(cid, cfg, anims):
         s += '\t\t"%s": %s,\n' % (k, gd(float(cfg[k])))
     for k in ("special_fx", "special_sfx"):
         s += '\t\t"%s": "%s",\n' % (k, cfg[k])
+    for k in ("perk", "perk_desc"):
+        if cfg.get(k):
+            s += '\t\t"%s": "%s",\n' % (k, cfg[k])
     if cfg.get("flip_frames"):
         # 图集里朝左画的帧（显示时翻转方向与朝向相反）
         s += '\t\t"flip_frames": %s,\n' % json.dumps([int(v) for v in cfg["flip_frames"]])
@@ -103,8 +110,12 @@ def main():
     with open(os.path.join(ROOT, "art", "chars", "p1", "config.json"), "w", encoding="utf-8") as f:
         json.dump(p1, f, ensure_ascii=False, indent=2)
     cfgs["p1"] = p1
+    p1.setdefault("perk", "坚守")
+    p1.setdefault("perk_desc", "格挡减伤，降低后退距离")
     # p2 与 p3 一样是程序生成：每次都按当前姿势表重画图集与动画映射
     cfg = dict(P2_CFG)
+    cfg["perk"] = "疾行"
+    cfg["perk_desc"] = "移速 +14%，冲刺冷却更短"
     _, mapping = G.build_sheet("p2")
     cfg["anims"] = mapping
     p2_path = os.path.join(ROOT, "art", "chars", "p2", "config.json")
@@ -113,15 +124,27 @@ def main():
     cfgs["p2"] = cfg
     for cid in NEW:
         cfg, _ = build_new(cid)
+        cfg["perk"] = "燃拳"
+        cfg["perk_desc"] = "连击后强化下一次重踢"
+        with open(os.path.join(ROOT, "art", "chars", cid, "config.json"), "w", encoding="utf-8") as f:
+            json.dump(cfg, f, ensure_ascii=False, indent=2)
         cfgs[cid] = cfg
+
+    order = ["p1", "p2", "p3"]
+    for cid in ("p4", "p5", "p6", "p7"):
+        cfg_path = os.path.join(ROOT, "art", "chars", cid, "config.json")
+        if os.path.exists(cfg_path):
+            with open(cfg_path, encoding="utf-8") as f:
+                cfgs[cid] = json.load(f)
+            order.append(cid)
 
     out = ["# 本文件由 tools/gen_roster.py 自动生成，请勿手改",
            "class_name Roster", "",
            "## 可选角色名册：id → 图集 + 动画映射 + 体型参数",
            "",
-           'const ORDER := ["p1", "p2", "p3"]', "",
+           "const ORDER := %s" % json.dumps(order), "",
            "const CHARS := {"]
-    for cid in ("p1", "p2", "p3"):
+    for cid in order:
         out.append(gd_char(cid, cfgs[cid], cfgs[cid]["anims"]) + ",")
     out.append("}")
     path = os.path.join(ROOT, "scripts", "fight", "roster.gd")

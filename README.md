@@ -5,15 +5,15 @@
 
 ## 街机版
 
-详见[操作、模式与存档说明](docs/街机版说明.md)。首页可直接进入双人对战、单人闯关、人机挑战、自由训练、生存擂台。电脑默认大屏，Tab 切换到双掌机模式，F11 全屏。新角色试用请先进入自由训练。
+详见[操作、模式与存档说明](docs/街机版说明.md)。首页可直接进入双人对战、单人闯关、人机挑战、自由训练、生存擂台。电脑默认大屏，Tab 切换到双掌机模式，F11 全屏。四位新增像素角色（唐展、哈基米、咕咕嘎嘎、睡衣灭霸）在对战/人机/训练/生存中默认直接解锁，苍雷与赤焰可通过单人闯关解锁或在自由训练中直接试用。
 
 Windows 版可在 Godot 4.8 的项目导出中选择 Windows Desktop，安装匹配的官方导出模板，并先创建 build/windows 目录。桌面版使用 OpenGL 兼容渲染。下面原版的 A/B/C/D 菜单说明指对战大厅。
 
-运行核心机制回归测试时，指定本机 Godot 4.8 程序并切换到项目根目录。预期输出为 ARCADE_CHECKS 39 FAILED 0。两次测试的日志都不应出现 SCRIPT ERROR。完整闯关测试的最后一行应包含 cleared_count=3。
+运行核心机制回归测试时，指定本机 Godot 4.8 程序并切换到项目根目录。预期输出为 ARCADE_CHECKS 47 FAILED 0。两次测试的日志都不应出现 SCRIPT ERROR。完整闯关测试的最后一行应包含 cleared_count=3。
 
 ```powershell
 $env:PD_NO_SAVE='1'
-godot --headless --path . --fixed-fps 60 --quit-after 610 res://tests/arcade_checks.tscn
+godot --headless --path . --fixed-fps 60 --quit-after 900 res://tests/arcade_checks.tscn
 $env:PD_PLAY_AUTO='all'
 godot --headless --path . --fixed-fps 60 --quit-after 30001 res://scenes/stage_play.tscn
 ```
@@ -91,7 +91,7 @@ pocket-duel/
 │                           hud.gd(小屏内 HUD / 菜单 / 选人 / 选图 / 连招表)
 │                           play_hud.gd(教学场景 HUD：胶囊 / 触控 / 结算)  stage_tree.gd(关卡树)
 ├─ art/
-│  ├─ chars/p1..p3/         sheet.png + config.json + portrait.png（奶蛙 / 苍雷 / 赤焰；portrait_src.png 是立绘原图）
+│  ├─ chars/p1..p7/         sheet.png + config.json + portrait.png（奶蛙 / 苍雷 / 赤焰 / 唐展 / 哈基米 / 咕咕嘎嘎 / 睡衣灭霸）
 │  ├─ stages/               roof.png club.png bamboo.png（最终背景）
 │  │                        gen/*.png（生图远景，gen_stage_art.py 的输入）
 │  ├─ fx/  title/  src/     fx_sheet.png（旧特效：尘土 / 声波飞弹）+ pixelfx/*.png|json（新特效图集）
@@ -222,7 +222,8 @@ pocket-duel/
 python tools\gen_stages.py       # RELIEF（地图凹凸面）→ scripts/fight/stage_data.gd（平台碰撞）
 python tools\gen_stage_art.py    # 生图远景对齐地面线（天台另贴一台外机）→ art/stages/*.png
 python tools\install_frog_frames.py # 单帧 PNG → art/chars/p1/sheet.png + config.json（奶蛙，见下）
-python tools\gen_roster.py       # p2/p3 图集 + config.json + scripts/fight/roster.gd
+python tools\build_custom_chars.py # 根据 art/chars/p4..p7/source.png 生成 4 位新角色图集、头像与配置
+python tools\gen_roster.py       # p2/p3 图集 + config.json + scripts/fight/roster.gd（聚合 p1..p7）
 python tools\make_portraits.py   # 苍雷 / 赤焰立绘抠图 + 奶蛙头像 → art/chars/<id>/portrait.png
 python tools\gen_char_frames.py  # 姿势表 / 画法（被 gen_roster.py 调用）+ 特效图集
 python tools\gen_sfx.py          # 音效与背景循环

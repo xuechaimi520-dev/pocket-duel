@@ -23,7 +23,7 @@ const PIXFX := {
 	"block": ["shield-block", 2.2, 3.0, Vector2(55, 66), 0.0],
 }
 ## 气弹（wave）按角色主色换色：角色 id -> 图集名；[播放倍速, 缩放, 锚点]
-const PIXFX_PROJ := {"p2": "plasma-blue", "p3": "plasma-red"}
+const PIXFX_PROJ := {"p2": "plasma-blue", "p3": "plasma-red", "p4": "plasma-blue", "p7": "plasma-red"}
 const PIXFX_PROJ_CFG := [1.0, 3.0, Vector2(108, 30)]
 ## PD_DEBUG=poses：依次展示的动画名（用来目视检查帧图集）
 const POSE_ANIMS := ["idle", "run", "crouch", "block", "crouchblock", "jump", "fall", "hit",
@@ -576,6 +576,10 @@ func _apply_hit(attacker: Fighter, def: Fighter, atk: Dictionary, from_x: float,
 	scale = maxf(0.45, 1.0 - 0.12 * float(next_combo - 1))
 	var a2 := atk.duplicate()
 	a2["scale"] = scale
+	if attacker.char_id == "p4":
+		a2["counter_mult"] = 1.45
+	if attacker.char_id == "p5" and continues and next_combo >= 3:
+		a2["dmg"] = float(a2["dmg"]) + 2.5
 	var res := def.take_hit(a2, from_x)
 	if res == "none":
 		return res
@@ -601,7 +605,7 @@ func _apply_hit(attacker: Fighter, def: Fighter, atk: Dictionary, from_x: float,
 	if res == "block":
 		# flip = 攻击者面朝左。护盾图集默认罩在角色右侧（防来自右边的攻击），所以要取反才朝向攻击者
 		spawn_fx(fx_pos, "block", not flip)
-		attacker.energy = minf(Fighter.MAX_ENERGY, attacker.energy + 3.0)
+		attacker.energy = minf(Fighter.MAX_ENERGY, attacker.energy + (4.5 if attacker.char_id == "p6" else 3.0))
 		return res
 	practice_idle = 0.0
 	best_chain[attacker.player_index] = maxi(best_chain[attacker.player_index], attacker.combo)
@@ -610,8 +614,12 @@ func _apply_hit(attacker: Fighter, def: Fighter, atk: Dictionary, from_x: float,
 	if def.hp <= 0.0 and not practice and not tutorial_mode:
 		finisher = finisher or heavy or res == "counter"
 		hitstop = 0.21 if finisher else 0.14
-	attacker.energy = minf(Fighter.MAX_ENERGY, attacker.energy + 8.0)
-	attacker.combo_dmg += float(atk["dmg"]) * scale * (1.25 if res == "counter" else 1.0)
+	var gain := 12.0 if attacker.char_id == "p6" else 8.0
+	if res == "counter" and attacker.char_id == "p4":
+		gain += 8.0
+	attacker.energy = minf(Fighter.MAX_ENERGY, attacker.energy + gain)
+	var cm := float(a2.get("counter_mult", 1.25)) if res == "counter" else 1.0
+	attacker.combo_dmg += float(a2["dmg"]) * scale * cm
 	attacker.combo_timer = 1.6
 	attacker.move_name = String(atk.get("name", ""))
 	attacker.move_timer = 1.1
@@ -723,9 +731,10 @@ func spawn_projectile(owner_f: Fighter, atk: Dictionary) -> void:
 		node.flip_h = owner_f.facing < 0
 	node.position = owner_f.position + Vector2(owner_f.facing * 52.0, float(owner_f.cfg["proj_y"]))
 	add_child(node)
+	var pdmg := float(atk.get("pdmg", 18.0)) + (4.0 if owner_f.char_id == "p7" else 0.0)
 	projectiles.append({"node": node, "owner": owner_f.player_index, "facing": owner_f.facing,
 		"t": 0.0, "dead": false, "frames": frames, "pfx": pfx,
-		"dmg": float(atk.get("pdmg", 18.0)), "kb": float(atk.get("pkb", 420.0)),
+		"dmg": pdmg, "kb": float(atk.get("pkb", 420.0)),
 		"name": String(atk.get("name", "气弹"))})
 	owner_f.projectile_alive = true
 	_shake(4.0)

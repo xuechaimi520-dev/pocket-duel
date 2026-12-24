@@ -130,7 +130,11 @@ var dash_dir := 0
 var burn_ready := false
 
 func move_speed() -> float:
-	return MOVE_SPEED * (1.14 if char_id == "p2" else 1.0)
+	if char_id == "p2":
+		return MOVE_SPEED * 1.14
+	if char_id == "p5":
+		return MOVE_SPEED * 1.10
+	return MOVE_SPEED
 
 # 先采集双方防御，再判定本帧命中。已在硬直或出招时不能抢防。
 func prepare_guard(delta: float) -> void:
@@ -169,7 +173,7 @@ func _check_dash(delta: float) -> void:
 	if tap_left > 0.0 and tap_dir == direction and dash_lock <= 0.0:
 		dash_dir = direction
 		dash_time = 0.135
-		dash_lock = 0.52 if char_id == "p2" else 0.75
+		dash_lock = 0.52 if char_id == "p2" else (0.60 if char_id == "p5" else 0.75)
 		tap_left = 0.0
 		world.spawn_dust(position)
 	else:
@@ -657,6 +661,8 @@ func _start_attack(attack_name: String) -> void:
 		attack["dmg"] = float(attack["dmg"]) + 6.0
 		attack["ignited"] = true
 		burn_ready = false
+	if char_id == "p7" and attack_name in ["heavy", "lowheavy", "throw", "upper", "airheavy"]:
+		attack["dmg"] = float(attack["dmg"]) + 2.5
 	if world != null and world.debug_log:
 		print("[atk] %s" % attack_name)
 	if attack_name == "special":
@@ -702,27 +708,27 @@ func take_hit(atk: Dictionary, from_x: float) -> String:
 			if parry_time > 0.0:
 				parry_time = 0.0
 				parry_flash = 0.58
-				energy = minf(MAX_ENERGY, energy + 15.0)
+				energy = minf(MAX_ENERGY, energy + (22.5 if char_id == "p6" else 15.0))
 				Sfx.play("block", -3.0)
 				return "parry"
 			var chip := dmg * (0.4 if heavy else 0.1)
 			if char_id == "p1":
 				chip *= 0.5
 			hp = maxf(minf(hp, 1.0), hp - chip)
-			vel.x = dir * float(atk["kb"]) * (0.18 if char_id == "p1" else 0.4)
-			energy = minf(MAX_ENERGY, energy + 3.0)
+			vel.x = dir * float(atk["kb"]) * (0.18 if char_id == "p1" else (0.25 if char_id == "p7" else 0.4))
+			energy = minf(MAX_ENERGY, energy + (4.5 if char_id == "p6" else 3.0))
 			Sfx.play("block", -6.0)
 			return "block"
 
 	# COUNTER：对手还在出招前摇里就被打中
 	var counter := state == S.ATTACK and state_time < float(attack.get("a0", 0.0))
 	if counter:
-		dmg *= 1.25
+		dmg *= float(atk.get("counter_mult", 1.25))
 		hit_stun = 0.34
 	else:
 		hit_stun = 0.26
 	hp = maxf(0.0, hp - dmg)
-	energy = minf(MAX_ENERGY, energy + 5.0)
+	energy = minf(MAX_ENERGY, energy + (7.5 if char_id == "p6" else 5.0))
 	flash = 0.12
 	vel.x = dir * float(atk["kb"])
 	if height == "throw":

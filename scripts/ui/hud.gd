@@ -292,35 +292,51 @@ func _menu_line(pos: Vector2, txt: String, fsize: int, col: Color) -> void:
 
 # ------------------------------------------------------------ 选角色
 static func card_rect(width:float,idx:int,character:bool) -> Rect2:
-	var pitch := 166 if character else 178
-	var card_width := 150 if character else 168
-	var start := (width - float(pitch*2 + card_width))/2
-	return Rect2(start+idx*pitch,54 if character else 72,card_width,142 if character else 150)
+	if not character:
+		var pitch := 178.0
+		var card_width := 168.0
+		var start := (width - (pitch * 2.0 + card_width)) * 0.5
+		return Rect2(start + idx * pitch, 72.0, card_width, 150.0)
+	var total := Roster.ORDER.size()
+	if total <= 4:
+		var cw0 := 150.0
+		var gap0 := 16.0
+		var x0 := (width - (cw0 * total + gap0 * (total - 1))) * 0.5
+		return Rect2(x0 + idx * (cw0 + gap0), 54.0, cw0, 142.0)
+	var top_n := ceili(float(total) * 0.5)
+	var row := 0 if idx < top_n else 1
+	var col := idx if row == 0 else idx - top_n
+	var row_count := top_n if row == 0 else total - top_n
+	var cw := 116.0
+	var ch := 90.0
+	var gx := 12.0
+	var gy := 10.0
+	var row_w := row_count * cw + (row_count - 1) * gx
+	var sx := (width - row_w) * 0.5
+	return Rect2(sx + col * (cw + gx), 48.0 + row * (ch + gy), cw, ch)
 
 
 func _draw_char_select(w: float) -> void:
 	draw_rect(Rect2(0, 0, size.x, size.y), Color(0.04, 0.05, 0.08, 0.9))
-	_text_shadow(Vector2(0, 30), "选择角色", 22, HORIZONTAL_ALIGNMENT_CENTER, w, Color("fff2c8"))
-	_text(Vector2(0, 46), ("训练场   /   全角色试用" if world.practice else ("生存擂台    /    挑选你的守擂者" if world.survival else "通关天台解锁苍雷   ·   通关地下拳馆解锁赤焰")), 12, HORIZONTAL_ALIGNMENT_CENTER, w, _col(me_idx))
+	_text_shadow(Vector2(0, 24), "选择角色", 20, HORIZONTAL_ALIGNMENT_CENTER, w, Color("fff2c8"))
+	_text(Vector2(0, 40), ("训练场   /   全角色试用" if world.practice else ("生存擂台    /    挑选你的守擂者" if world.survival else "新角色已全解锁   ·   闯关额外解锁苍雷与赤焰")), 11, HORIZONTAL_ALIGNMENT_CENTER, w, _col(me_idx))
 
 	var ids: Array = Roster.ORDER
 	var n := ids.size()
-	var cw := 150.0
-	var gap := 16.0
-	var x0 := (w - (cw * n + gap * (n - 1))) * 0.5
 	var unlocked: Array = world.roster_pool()
 	for i in n:
 		var cid := String(ids[i])
 		var cfg: Dictionary = Roster.CHARS[cid]
-		var r := card_rect(w,i,true)
+		var r := card_rect(w, i, true)
+		var cw := r.size.x
 		var is_unlocked: bool = unlocked.has(cid)
 		var mine: bool = world.sel_char[me_idx] == cid
 		var theirs: bool = world.sel_char[1 - me_idx] == cid
 		var accent: Color = cfg["accent"]
 		draw_rect(r, COL_PANEL)
 		draw_rect(Rect2(r.position, Vector2(r.size.x, 3.0)), accent if is_unlocked else Color(accent.r, accent.g, accent.b, 0.35))
-		# 头像：有人物立绘的用立绘，否则退回图集第 0 帧
-		var box := Rect2(r.position.x + (cw - 90.0) * 0.5, r.position.y + 8.0, 90.0, 90.0)
+		var pside := 54.0 if n > 4 else 90.0
+		var box := Rect2(r.position.x + (cw - pside) * 0.5, r.position.y + 6.0, pside, pside)
 		var pt := _portrait(cid)
 		var tint_col := Color.WHITE if is_unlocked else Color(0.32, 0.37, 0.5, 1.0)
 		if pt != null:
@@ -328,36 +344,43 @@ func _draw_char_select(w: float) -> void:
 		else:
 			var fsize: Vector2i = cfg["frame"]
 			draw_texture_rect_region(_sheet(cid), box, Rect2(0, 0, fsize.x, fsize.y), tint_col)
-		_text(Vector2(r.position.x, r.position.y + 118.0), String(cfg["name"]),
-			16, HORIZONTAL_ALIGNMENT_CENTER, cw, Color.WHITE if is_unlocked else Color(0.62, 0.68, 0.8))
+		_text(Vector2(r.position.x, r.position.y + (73.0 if n > 4 else 118.0)), String(cfg["name"]),
+			13 if n > 4 else 16, HORIZONTAL_ALIGNMENT_CENTER, cw, Color.WHITE if is_unlocked else Color(0.62, 0.68, 0.8))
 		if is_unlocked:
-			_text(Vector2(r.position.x, r.position.y + 134.0), _tag(mine, theirs), 11,
+			_text(Vector2(r.position.x, r.position.y + (86.0 if n > 4 else 134.0)), _tag(mine, theirs), 10 if n > 4 else 11,
 				HORIZONTAL_ALIGNMENT_CENTER, cw, _col(me_idx) if mine else (_col(1 - me_idx) if theirs else Color(1, 1, 1, 0.55)))
 			if mine and theirs:
-				draw_rect(r.grow(4.0), _col(0), false, 2.0)
+				draw_rect(r.grow(3.0), _col(0), false, 2.0)
 				draw_rect(r.grow(1.0), _col(1), false, 2.0)
 			elif mine:
-				draw_rect(r.grow(3.0), _col(me_idx), false, 3.0)
+				draw_rect(r.grow(2.5), _col(me_idx), false, 2.5)
 			elif theirs:
-				draw_rect(r.grow(2.0), _col(1 - me_idx), false, 1.5)
+				draw_rect(r.grow(1.5), _col(1 - me_idx), false, 1.5)
 		else:
-			# 未解锁：压暗 + 锁提示
 			draw_rect(Rect2(r.position.x + 1.0, r.position.y + 3.0, r.size.x - 2.0, r.size.y - 4.0), Color(0.04, 0.05, 0.1, 0.45))
-			_text(Vector2(r.position.x, r.position.y + 134.0), UnlockData.unlock_hint(cid), 10,
+			_text(Vector2(r.position.x, r.position.y + (86.0 if n > 4 else 134.0)), UnlockData.unlock_hint(cid), 9 if n > 4 else 10,
 				HORIZONTAL_ALIGNMENT_CENTER, cw, Color(1, 0.74, 0.36, 0.95))
 
-	var perk := ["坚守", "疾行", "燃拳"]
-	var desc := ["格挡减伤，降低后退距离", "移速 +14%，冲刺冷却更短", "连击后强化下一次重踢"]
-	for i in n:
-		var x := x0 + i * (cw + gap)
-		var col: Color = Roster.CHARS[ids[i]]["accent"]
-		draw_rect(Rect2(x,208,cw,48),Color("172137"))
-		_text(Vector2(x,227),perk[i],13,HORIZONTAL_ALIGNMENT_CENTER,cw,col)
-		_text(Vector2(x,246),desc[i],10,HORIZONTAL_ALIGNMENT_CENTER,cw,Color("d6dff7"))
+	# 当前双方选中角色的专属被动说明栏
+	var pw := minf(248.0, (w - 44.0) * 0.5)
+	var pgap := 14.0
+	var px0 := (w - (pw * 2.0 + pgap)) * 0.5
+	for side in 2:
+		var idx_p := me_idx if side == 0 else (1 - me_idx)
+		var scid := String(world.sel_char[idx_p])
+		var scfg: Dictionary = Roster.CHARS.get(scid, {})
+		var bx := px0 + side * (pw + pgap)
+		var br := Rect2(bx, 246.0, pw, 42.0)
+		var scol: Color = scfg.get("accent", _col(idx_p))
+		draw_rect(br, Color("141d34"))
+		draw_rect(Rect2(br.position, Vector2(3.0, br.size.y)), _col(idx_p))
+		var ptitle := "%dP %s · %s" % [idx_p + 1, String(scfg.get("name", scid)), String(scfg.get("perk", ""))]
+		_text(Vector2(bx + 10.0, 263.0), ptitle, 12, HORIZONTAL_ALIGNMENT_LEFT, pw - 16.0, scol)
+		_text(Vector2(bx + 10.0, 281.0), String(scfg.get("perk_desc", "")), 10, HORIZONTAL_ALIGNMENT_LEFT, pw - 16.0, Color("d6dff7"))
 
-	_text(Vector2(0, 280.0), ("点击卡片或左右选择    轻拳确认    重踢撤销" if world.arcade else "左右选择     A 确认     B 撤销"), 13, HORIZONTAL_ALIGNMENT_CENTER, w, Color(1, 1, 1, 0.8))
-	_text(Vector2(0, 300.0), _lock_line(), 12, HORIZONTAL_ALIGNMENT_CENTER, w, Color("ffd24a"))
-	_text(Vector2(0, 318.0), "1P   A / D 选择   J 确认   K 撤销      2P   ← / → 选择   数字 1 确认   2 撤销",
+	_text(Vector2(0, 304.0), ("点击卡片或左右选择    轻拳确认    重踢撤销" if world.arcade else "左右选择     A 确认     B 撤销"), 12, HORIZONTAL_ALIGNMENT_CENTER, w, Color(1, 1, 1, 0.85))
+	_text(Vector2(0, 320.0), _lock_line(), 11, HORIZONTAL_ALIGNMENT_CENTER, w, Color("ffd24a"))
+	_text(Vector2(0, 336.0), "1P   A / D 选择   J 确认   K 撤销      2P   ← / → 选择   数字 1 确认   2 撤销",
 		10, HORIZONTAL_ALIGNMENT_CENTER, w, Color(1, 1, 1, 0.5))
 
 

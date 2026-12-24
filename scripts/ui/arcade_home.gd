@@ -99,11 +99,13 @@ func _draw() -> void:
 		label(x+30,pos.y+43,48,"0%d"%(i+1),17,c if here else ICE)
 		label(x+80,pos.y+45,185,ITEMS[i],27,c)
 		label(x+213,pos.y+42,144,EN[i],15,c if here else Color("a6bce2"),HORIZONTAL_ALIGNMENT_RIGHT)
-	var p2 := 2 if sel in [1,3] else 1
-	_fighter(0,687,571,346,false)
+	var pairs := [[0, 3], [0, 1], [0, 4], [5, 3], [0, 6]]
+	var p1: int = mini(pairs[sel][0], Roster.ORDER.size() - 1)
+	var p2: int = mini(pairs[sel][1], Roster.ORDER.size() - 1)
+	_fighter(p1,687,571,346,false)
 	_fighter(p2,1058,561,363,true)
 	slab(620,119,570,64,16,Color("0c112bcb"))
-	label(650,160,160,"奶蛙",26,GOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	label(650,160,160,Roster.CHARS[Roster.ORDER[p1]].name,26,GOLD,HORIZONTAL_ALIGNMENT_CENTER)
 	label(849,162,112,"VS",32,WHITE,HORIZONTAL_ALIGNMENT_CENTER)
 	label(990,160,158,Roster.CHARS[Roster.ORDER[p2]].name,26,ICE,HORIZONTAL_ALIGNMENT_CENTER)
 	slab(557,580,666,99,18,Color("090e26f2"))

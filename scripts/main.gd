@@ -85,7 +85,7 @@ func _ready() -> void:
 	var dbg_map := OS.get_environment("PD_MAP")
 	if dbg_map != "" and StageData.STAGES.has(dbg_map):
 		world.sel_map = [dbg_map, dbg_map]
-	# 调试：PD_CHAR=p1|p2|p3 指定双方角色（仅调试模式生效）
+	# 调试：PD_CHAR=p1..p7 指定双方角色（仅调试模式生效）
 	var dbg_char := OS.get_environment("PD_CHAR")
 	if dbg_char != "" and Roster.CHARS.has(dbg_char):
 		world.sel_char = [dbg_char, dbg_char]
@@ -393,7 +393,8 @@ func _select_card(xy: Vector2) -> void:
 	var player := 0 if not world.locked[0] else 1
 	if player==1 and world.mode==1:
 		return
-	for i in 3:
+	var total := Roster.ORDER.size() if selecting else StageData.ORDER.size()
+	for i in total:
 		if not FightHud.card_rect(640.0,i,selecting).has_point(xy):
 			continue
 		if selecting:

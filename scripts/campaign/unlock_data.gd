@@ -10,6 +10,10 @@ const POOL := [
 	{"id": "p1", "kind": "fighter", "unlock_stage": ""},
 	{"id": "p2", "kind": "fighter", "unlock_stage": "roof"},
 	{"id": "p3", "kind": "fighter", "unlock_stage": "club"},
+	{"id": "p4", "kind": "fighter", "unlock_stage": ""},
+	{"id": "p5", "kind": "fighter", "unlock_stage": ""},
+	{"id": "p6", "kind": "fighter", "unlock_stage": ""},
+	{"id": "p7", "kind": "fighter", "unlock_stage": ""},
 	{
 		"id": "b1", "kind": "boss", "name": "铁桩", "tag": "天台守擂",
 		"unlock_stage": "roof", "boss_of": "roof",

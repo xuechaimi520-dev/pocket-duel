@@ -2,12 +2,12 @@
   "name": "奶蛙",
   "cols": 6,
   "frame": [
-	64,
-	64
+    64,
+    64
   ],
   "feet_offset": [
-	0,
-	-28
+    0,
+    -28
   ],
   "scale": 3.0,
   "body_w": 28,
@@ -20,183 +20,183 @@
   "proj_y": -100,
   "proj_scale": 4.0,
   "flip_frames": [
-	17
+    17
   ],
   "anims": {
-	"idle": {
-	  "frames": [
-		0,
-		30
-	  ],
-	  "fps": 3,
-	  "loop": true
-	},
-	"run": {
-	  "frames": [
-		2,
-		3,
-		33,
-		3
-	  ],
-	  "fps": 12,
-	  "loop": true
-	},
-	"jump": {
-	  "frames": [
-		5
-	  ],
-	  "fps": 1,
-	  "loop": true
-	},
-	"fall": {
-	  "frames": [
-		24
-	  ],
-	  "fps": 1,
-	  "loop": true
-	},
-	"crouch": {
-	  "frames": [
-		7
-	  ],
-	  "fps": 1,
-	  "loop": true
-	},
-	"block": {
-	  "frames": [
-		8
-	  ],
-	  "fps": 1,
-	  "loop": true
-	},
-	"crouchblock": {
-	  "frames": [
-		9
-	  ],
-	  "fps": 1,
-	  "loop": true
-	},
-	"hit": {
-	  "frames": [
-		10,
-		26
-	  ],
-	  "fps": 8,
-	  "loop": true
-	},
-	"launch": {
-	  "frames": [
-		11,
-		6
-	  ],
-	  "fps": 8,
-	  "loop": true
-	},
-	"ko": {
-	  "frames": [
-		12
-	  ],
-	  "fps": 1,
-	  "loop": true
-	},
-	"win": {
-	  "frames": [
-		13,
-		27
-	  ],
-	  "fps": 4,
-	  "loop": true
-	},
-	"light1": {
-	  "frames": [
-		32,
-		14
-	  ],
-	  "fps": 16,
-	  "loop": false
-	},
-	"light2": {
-	  "frames": [
-		14,
-		15
-	  ],
-	  "fps": 16,
-	  "loop": false
-	},
-	"light3": {
-	  "frames": [
-		29,
-		16
-	  ],
-	  "fps": 16,
-	  "loop": false
-	},
-	"heavy": {
-	  "frames": [
-		29,
-		16,
-		17
-	  ],
-	  "fps": 10,
-	  "loop": false
-	},
-	"sweep": {
-	  "frames": [
-		7,
-		18
-	  ],
-	  "fps": 14,
-	  "loop": false
-	},
-	"air": {
-	  "frames": [
-		5,
-		19
-	  ],
-	  "fps": 14,
-	  "loop": false
-	},
-	"upper": {
-	  "frames": [
-		1,
-		20
-	  ],
-	  "fps": 14,
-	  "loop": false
-	},
-	"spin": {
-	  "frames": [
-		29,
-		21,
-		19,
-		21
-	  ],
-	  "fps": 16,
-	  "loop": true
-	},
-	"dashkick": {
-	  "frames": [
-		4,
-		22
-	  ],
-	  "fps": 14,
-	  "loop": false
-	},
-	"special": {
-	  "frames": [
-		23,
-		31
-	  ],
-	  "fps": 12,
-	  "loop": true
-	},
-	"cast": {
-	  "frames": [
-		25
-	  ],
-	  "fps": 12,
-	  "loop": false
-	}
+    "idle": {
+      "frames": [
+        0,
+        30
+      ],
+      "fps": 3,
+      "loop": true
+    },
+    "run": {
+      "frames": [
+        2,
+        3,
+        33,
+        3
+      ],
+      "fps": 12,
+      "loop": true
+    },
+    "jump": {
+      "frames": [
+        5
+      ],
+      "fps": 1,
+      "loop": true
+    },
+    "fall": {
+      "frames": [
+        24
+      ],
+      "fps": 1,
+      "loop": true
+    },
+    "crouch": {
+      "frames": [
+        7
+      ],
+      "fps": 1,
+      "loop": true
+    },
+    "block": {
+      "frames": [
+        8
+      ],
+      "fps": 1,
+      "loop": true
+    },
+    "crouchblock": {
+      "frames": [
+        9
+      ],
+      "fps": 1,
+      "loop": true
+    },
+    "hit": {
+      "frames": [
+        10,
+        26
+      ],
+      "fps": 8,
+      "loop": true
+    },
+    "launch": {
+      "frames": [
+        11,
+        6
+      ],
+      "fps": 8,
+      "loop": true
+    },
+    "ko": {
+      "frames": [
+        12
+      ],
+      "fps": 1,
+      "loop": true
+    },
+    "win": {
+      "frames": [
+        13,
+        27
+      ],
+      "fps": 4,
+      "loop": true
+    },
+    "light1": {
+      "frames": [
+        32,
+        14
+      ],
+      "fps": 16,
+      "loop": false
+    },
+    "light2": {
+      "frames": [
+        14,
+        15
+      ],
+      "fps": 16,
+      "loop": false
+    },
+    "light3": {
+      "frames": [
+        29,
+        16
+      ],
+      "fps": 16,
+      "loop": false
+    },
+    "heavy": {
+      "frames": [
+        29,
+        16,
+        17
+      ],
+      "fps": 10,
+      "loop": false
+    },
+    "sweep": {
+      "frames": [
+        7,
+        18
+      ],
+      "fps": 14,
+      "loop": false
+    },
+    "air": {
+      "frames": [
+        5,
+        19
+      ],
+      "fps": 14,
+      "loop": false
+    },
+    "upper": {
+      "frames": [
+        1,
+        20
+      ],
+      "fps": 14,
+      "loop": false
+    },
+    "spin": {
+      "frames": [
+        29,
+        21,
+        19,
+        21
+      ],
+      "fps": 16,
+      "loop": true
+    },
+    "dashkick": {
+      "frames": [
+        4,
+        22
+      ],
+      "fps": 14,
+      "loop": false
+    },
+    "special": {
+      "frames": [
+        23,
+        31
+      ],
+      "fps": 12,
+      "loop": true
+    },
+    "cast": {
+      "frames": [
+        25
+      ],
+      "fps": 12,
+      "loop": false
+    }
   },
   "accent": "8fd06a",
   "atlas_sha1": "6951e16909fe5e99371b9868bd38507caf9b0b74"

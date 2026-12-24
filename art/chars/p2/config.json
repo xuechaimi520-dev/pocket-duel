@@ -20,6 +20,8 @@
   "accent": "3a7be0",
   "special_fx": "wave",
   "special_sfx": "wave",
+  "perk": "疾行",
+  "perk_desc": "移速 +14%，冲刺冷却更短",
   "anims": {
     "idle": {
       "frames": [
